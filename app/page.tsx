@@ -28,19 +28,28 @@ type Match = {
   accent: "lime" | "orange" | "blue";
 };
 
-type ProfileRole = "player" | "captain" | "both";
 type PreferredPosition = "Goalkeeper" | "Defender" | "Winger" | "Pivot" | "Universal";
 type SkillLevel = "Beginner" | "Intermediate" | "Competitive";
+type AvailabilitySlot = "weekday_evening" | "weekday_late" | "saturday_morning" | "saturday_evening" | "sunday_morning" | "sunday_evening";
+
+type LocationOption = {
+  id: string;
+  region: string;
+  district: string;
+  township: string;
+  pcode: string;
+};
 
 type PlayerProfile = {
   id: string;
   display_name: string;
   photo_url: string | null;
+  location_id: string | null;
   area: string | null;
   preferred_position: PreferredPosition | null;
   skill_level: SkillLevel | null;
   availability: string | null;
-  profile_role: ProfileRole;
+  availability_slots: AvailabilitySlot[] | null;
   onboarded_at: string | null;
 };
 
@@ -54,11 +63,13 @@ type PrivateProfileContact = {
 type ProfileForm = {
   display_name: string;
   photo_url: string;
+  location_id: string;
+  region: string;
+  district: string;
   area: string;
   preferred_position: PreferredPosition;
   skill_level: SkillLevel;
-  availability: string;
-  profile_role: ProfileRole;
+  availability_slots: AvailabilitySlot[];
   contact_number: string;
   emergency_contact_name: string;
   emergency_contact_phone: string;
@@ -67,20 +78,28 @@ type ProfileForm = {
 const defaultProfileForm: ProfileForm = {
   display_name: "",
   photo_url: "",
+  location_id: "",
+  region: "Yangon",
+  district: "Yangon (East)",
   area: "Thingangyun",
   preferred_position: "Universal",
   skill_level: "Intermediate",
-  availability: "",
-  profile_role: "player",
+  availability_slots: ["weekday_evening"],
   contact_number: "",
   emergency_contact_name: "",
   emergency_contact_phone: "",
 };
 
-const roleOptions: ProfileRole[] = ["player", "captain", "both"];
 const positionOptions: PreferredPosition[] = ["Universal", "Goalkeeper", "Defender", "Winger", "Pivot"];
 const skillOptions: SkillLevel[] = ["Beginner", "Intermediate", "Competitive"];
-const townshipOptions = ["Thingangyun", "Hlaing", "Sanchaung", "Kamayut", "Tamwe", "Yankin", "Bahan", "Dagon"];
+const availabilityOptions: Array<{ id: AvailabilitySlot; en: string; mm: string }> = [
+  { id: "weekday_evening", en: "Weekdays after 6 PM", mm: "ရုံးဖွင့်ရက် ညနေ ၆ နာရီနောက်ပိုင်း" },
+  { id: "weekday_late", en: "Weekdays after 8 PM", mm: "ရုံးဖွင့်ရက် ည ၈ နာရီနောက်ပိုင်း" },
+  { id: "saturday_morning", en: "Saturday morning", mm: "စနေနေ့ မနက်" },
+  { id: "saturday_evening", en: "Saturday evening", mm: "စနေနေ့ ညနေ" },
+  { id: "sunday_morning", en: "Sunday morning", mm: "တနင်္ဂနွေ မနက်" },
+  { id: "sunday_evening", en: "Sunday evening", mm: "တနင်္ဂနွေ ညနေ" },
+];
 
 const myanmarCopy: Record<string, string> = {
   "All Yangon": "ရန်ကုန်မြို့အားလုံး",
@@ -347,18 +366,31 @@ export default function Home() {
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
+  const [locations, setLocations] = useState<LocationOption[]>([]);
+  const [photoUploading, setPhotoUploading] = useState(false);
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
   const copy = (english: string, myanmar: string) => (language === "MM" ? myanmar : english);
+  const availabilityLabel = (slot: AvailabilitySlot) => {
+    const option = availabilityOptions.find((item) => item.id === slot);
+    return option ? copy(option.en, option.mm) : slot;
+  };
+  const availabilitySummary = (slots: AvailabilitySlot[] | null | undefined) =>
+    slots?.length ? slots.map(availabilityLabel).join(" · ") : copy("Not set yet", "မသတ်မှတ်ရသေးပါ");
 
   function fillProfileForm(nextProfile: PlayerProfile | null, nextPrivate: PrivateProfileContact | null, fallbackUser: User | null) {
+    const profileLocation = nextProfile?.location_id
+      ? locations.find((location) => location.id === nextProfile.location_id)
+      : null;
     setProfileForm({
       display_name: nextProfile?.display_name ?? fallbackUser?.email?.split("@")[0] ?? "",
       photo_url: nextProfile?.photo_url ?? "",
-      area: nextProfile?.area ?? "Thingangyun",
+      location_id: nextProfile?.location_id ?? profileLocation?.id ?? "",
+      region: profileLocation?.region ?? "Yangon",
+      district: profileLocation?.district ?? "Yangon (East)",
+      area: profileLocation?.township ?? nextProfile?.area ?? "Thingangyun",
       preferred_position: nextProfile?.preferred_position ?? "Universal",
       skill_level: nextProfile?.skill_level ?? "Intermediate",
-      availability: nextProfile?.availability ?? "",
-      profile_role: nextProfile?.profile_role ?? "player",
+      availability_slots: nextProfile?.availability_slots?.length ? nextProfile.availability_slots : ["weekday_evening"],
       contact_number: nextPrivate?.contact_number ?? "",
       emergency_contact_name: nextPrivate?.emergency_contact_name ?? "",
       emergency_contact_phone: nextPrivate?.emergency_contact_phone ?? "",
@@ -379,7 +411,7 @@ export default function Home() {
     const [{ data: profileData }, { data: privateData }] = await Promise.all([
       supabase
         .from("profiles")
-        .select("id,display_name,photo_url,area,preferred_position,skill_level,availability,profile_role,onboarded_at")
+        .select("id,display_name,photo_url,location_id,area,preferred_position,skill_level,availability,availability_slots,onboarded_at")
         .eq("id", currentUser.id)
         .maybeSingle(),
       supabase
@@ -405,6 +437,18 @@ export default function Home() {
   useEffect(() => {
     let mounted = true;
     setMatchesLoading(true);
+
+    async function loadLocations() {
+      const { data } = await supabase
+        .from("locations")
+        .select("id,region,district,township,pcode")
+        .order("region", { ascending: true })
+        .order("district", { ascending: true })
+        .order("township", { ascending: true });
+
+      if (!mounted || !data) return;
+      setLocations(data as LocationOption[]);
+    }
 
     supabase.auth.getUser().then(({ data }) => {
       if (!mounted) return;
@@ -476,12 +520,25 @@ export default function Home() {
       setMatchesLoading(false);
     }
 
+    loadLocations();
     loadMatches();
     return () => {
       mounted = false;
       authListener.subscription.unsubscribe();
     };
   }, [language, supabase]);
+
+  useEffect(() => {
+    if (!locations.length || profileForm.location_id) return;
+    const defaultLocation = locations.find((location) => location.region === "Yangon" && location.township === "Thingangyun") ?? locations[0];
+    setProfileForm((current) => ({
+      ...current,
+      location_id: defaultLocation.id,
+      region: defaultLocation.region,
+      district: defaultLocation.district,
+      area: defaultLocation.township,
+    }));
+  }, [locations, profileForm.location_id]);
 
   const selectedVenue = venues.find((venue) => venue.id === selectedVenueId) ?? venues[0];
   const filteredMatches = useMemo(
@@ -493,10 +550,83 @@ export default function Home() {
       ),
     [area, level, matches],
   );
+  const regionOptions = useMemo(() => Array.from(new Set(locations.map((location) => location.region))), [locations]);
+  const districtOptions = useMemo(
+    () => Array.from(new Set(locations.filter((location) => location.region === profileForm.region).map((location) => location.district))),
+    [locations, profileForm.region],
+  );
+  const profileTownshipOptions = useMemo(
+    () => locations.filter((location) => location.region === profileForm.region && location.district === profileForm.district),
+    [locations, profileForm.region, profileForm.district],
+  );
+  const selectedProfileLocation = useMemo(
+    () => locations.find((location) => location.id === profile?.location_id) ?? locations.find((location) => location.township === profile?.area),
+    [locations, profile],
+  );
 
   function notify(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(""), 2600);
+  }
+
+  function toggleAvailability(slot: AvailabilitySlot) {
+    setProfileForm((current) => ({
+      ...current,
+      availability_slots: current.availability_slots.includes(slot)
+        ? current.availability_slots.filter((item) => item !== slot)
+        : [...current.availability_slots, slot],
+    }));
+  }
+
+  function updateProfileLocation(next: Partial<Pick<ProfileForm, "region" | "district" | "location_id" | "area">>) {
+    setProfileForm((current) => {
+      const nextRegion = next.region ?? current.region;
+      const nextDistrict = next.district ?? (next.region ? "" : current.district);
+      const availableTownships = locations.filter((location) => location.region === nextRegion && (!nextDistrict || location.district === nextDistrict));
+      const chosenLocation = next.location_id
+        ? locations.find((location) => location.id === next.location_id)
+        : availableTownships[0];
+
+      return {
+        ...current,
+        region: nextRegion,
+        district: chosenLocation?.district ?? nextDistrict,
+        location_id: chosenLocation?.id ?? "",
+        area: chosenLocation?.township ?? "",
+      };
+    });
+  }
+
+  async function uploadProfilePhoto(file: File | null) {
+    if (!file || !user) return;
+    if (!file.type.startsWith("image/")) {
+      setProfileError(copy("Please choose an image file.", "ဓာတ်ပုံဖိုင်ကိုသာ ရွေးပါ။"));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileError(copy("Profile photo must be under 5MB.", "ဓာတ်ပုံသည် ၅MB အောက်ဖြစ်ရပါမည်။"));
+      return;
+    }
+
+    setPhotoUploading(true);
+    setProfileError("");
+
+    const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
+    const path = `${user.id}/profile-${Date.now()}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from("profile-photos")
+      .upload(path, file, { cacheControl: "3600", upsert: false });
+
+    setPhotoUploading(false);
+
+    if (uploadError) {
+      setProfileError(uploadError.message);
+      return;
+    }
+
+    const { data } = supabase.storage.from("profile-photos").getPublicUrl(path);
+    setProfileForm((current) => ({ ...current, photo_url: data.publicUrl }));
+    notify(copy("Photo uploaded. Save profile to keep it.", "ဓာတ်ပုံတင်ပြီးပါပြီ။ သိမ်းရန် ကိုယ်ရေးအချက်အလက် သိမ်းပါ။"));
   }
 
   function openAuth(mode: "signin" | "signup" = "signin") {
@@ -549,11 +679,12 @@ export default function Home() {
       id: user.id,
       display_name: trimmedName,
       photo_url: profileForm.photo_url.trim() || null,
-      area: profileForm.area,
+      location_id: profileForm.location_id || null,
+      area: profileForm.area || null,
       preferred_position: profileForm.preferred_position,
       skill_level: profileForm.skill_level,
-      availability: profileForm.availability.trim() || null,
-      profile_role: profileForm.profile_role,
+      availability: availabilitySummary(profileForm.availability_slots),
+      availability_slots: profileForm.availability_slots,
       onboarded_at: new Date().toISOString(),
     };
 
@@ -923,22 +1054,22 @@ export default function Home() {
             </div>
           </div>
           <div className="profile-stats">
-            <div><b>{profile?.profile_role === "captain" ? "C" : profile?.profile_role === "both" ? "P+C" : "P"}</b><span>{copy("ROLE", "အခန်းကဏ္ဍ")}</span></div>
-            <div><b>{profile?.area ?? "—"}</b><span>{copy("TOWNSHIP", "မြို့နယ်")}</span></div>
-            <div><b>{profile?.preferred_position ?? "—"}</b><span>{copy("POSITION", "နေရာ")}</span></div>
+            <div><b>{selectedProfileLocation?.region ?? "—"}</b><span>{copy("STATE / REGION", "တိုင်း/ပြည်နယ်")}</span></div>
+            <div><b>{selectedProfileLocation?.district ?? "—"}</b><span>{copy("DISTRICT / CITY", "ခရိုင်/မြို့")}</span></div>
+            <div><b>{selectedProfileLocation?.township ?? profile?.area ?? "—"}</b><span>{copy("TOWNSHIP", "မြို့နယ်")}</span></div>
             <div><b>{profile?.skill_level ?? "—"}</b><span>{copy("SKILL", "အဆင့်")}</span></div>
           </div>
           <div className="profile-panels">
             <div>
               <span>{t("AVAILABILITY")}</span>
-              <h3>{profile?.availability || copy("Not set yet", "မသတ်မှတ်ရသေးပါ")}</h3>
+              <h3>{availabilitySummary(profile?.availability_slots)}</h3>
               <p>{copy("Shown to captains when you request to join a match.", "ပွဲဝင်ခွင့်တောင်းသည့်အခါ အသင်းခေါင်းဆောင်များ မြင်နိုင်သည်။")}</p>
               <button onClick={() => setProfileOpen(true)}>{t("UPDATE")}</button>
             </div>
             <div>
-              <span>{copy("PRIVATE CONTACT", "ကိုယ်ပိုင်ဆက်သွယ်ရန်")}</span>
-              <h3>{privateContact?.contact_number || copy("Hidden until you add it", "ထည့်သွင်းပြီးမှသာ သိမ်းထားမည်")}</h3>
-              <p>{copy("Emergency/contact information is stored separately and shown only to you in this MVP slice.", "အရေးပေါ်/ဆက်သွယ်ရန်အချက်အလက်များကို သီးခြားသိမ်းထားပြီး ဤအဆင့်တွင် သင်တစ်ဦးတည်းသာမြင်နိုင်သည်။")}</p>
+              <span>{copy("PLAYER DETAILS", "ကစားသမားအချက်အလက်")}</span>
+              <h3>{profile?.preferred_position ? t(profile.preferred_position) : copy("Position not set", "ကစားနေရာ မသတ်မှတ်ရသေးပါ")}</h3>
+              <p>{privateContact?.contact_number ? copy("Private contact saved separately.", "ကိုယ်ပိုင်ဆက်သွယ်ရန်ကို သီးခြားသိမ်းထားသည်။") : copy("Emergency/contact information is stored separately and shown only to you in this MVP slice.", "အရေးပေါ်/ဆက်သွယ်ရန်အချက်အလက်များကို သီးခြားသိမ်းထားပြီး ဤအဆင့်တွင် သင်တစ်ဦးတည်းသာမြင်နိုင်သည်။")}</p>
               <button onClick={() => setProfileOpen(true)}>{copy("MANAGE PRIVATE INFO", "ကိုယ်ပိုင်အချက်အလက် စီမံမည်")}</button>
             </div>
           </div>
@@ -989,12 +1120,31 @@ export default function Home() {
             <p>{copy("This helps captains match you with the right games. Private contact details stay owner-only for now.", "သင့်အတွက် ကိုက်ညီသည့်ပွဲများ ချိတ်ဆက်နိုင်ရန် အသုံးပြုမည်။ ကိုယ်ပိုင်ဆက်သွယ်ရန်အချက်အလက်များကို ယခုအဆင့်တွင် သင်တစ်ဦးတည်းသာ မြင်နိုင်သည်။")}</p>
             <form className="profile-form" onSubmit={submitProfile}>
               <label className="wide">{copy("PLAYER NAME", "ကစားသမားအမည်")}<input required minLength={2} value={profileForm.display_name} onChange={(event) => setProfileForm((current) => ({ ...current, display_name: event.target.value }))} placeholder={copy("Ko Kyaw Gyi", "ကိုကျော်ကြီး")} /></label>
-              <label className="wide">{copy("PHOTO URL", "ဓာတ်ပုံ URL")}<input value={profileForm.photo_url} onChange={(event) => setProfileForm((current) => ({ ...current, photo_url: event.target.value }))} placeholder="https://..." /></label>
-              <label>{copy("ROLE", "အခန်းကဏ္ဍ")}<select value={profileForm.profile_role} onChange={(event) => setProfileForm((current) => ({ ...current, profile_role: event.target.value as ProfileRole }))}>{roleOptions.map((role) => <option value={role} key={role}>{role === "player" ? copy("Player", "ကစားသမား") : role === "captain" ? copy("Captain", "အသင်းခေါင်းဆောင်") : copy("Player + Captain", "ကစားသမား + အသင်းခေါင်းဆောင်")}</option>)}</select></label>
-              <label>{copy("TOWNSHIP", "မြို့နယ်")}<select value={profileForm.area} onChange={(event) => setProfileForm((current) => ({ ...current, area: event.target.value }))}>{townshipOptions.map((township) => <option value={township} key={township}>{t(township)}</option>)}</select></label>
+              <div className="photo-upload wide">
+                <div className="profile-avatar">
+                  {profileForm.photo_url ? <img src={profileForm.photo_url} alt={profileForm.display_name || "Profile"} /> : (profileForm.display_name.slice(0, 1).toUpperCase() || "KG")}
+                </div>
+                <label className="upload-button">
+                  {photoUploading ? copy("UPLOADING...", "တင်နေသည်...") : copy("UPLOAD PHOTO", "ဓာတ်ပုံတင်မည်")}
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={photoUploading} onChange={(event) => uploadProfilePhoto(event.target.files?.[0] ?? null)} />
+                </label>
+                <small>{copy("PNG, JPG, WebP or GIF. Max 5MB.", "PNG, JPG, WebP သို့မဟုတ် GIF။ အများဆုံး ၅MB။")}</small>
+              </div>
+              <label>{copy("STATE / REGION", "တိုင်း/ပြည်နယ်")}<select value={profileForm.region} onChange={(event) => updateProfileLocation({ region: event.target.value })}>{regionOptions.map((region) => <option value={region} key={region}>{region}</option>)}</select></label>
+              <label>{copy("DISTRICT / CITY", "ခရိုင်/မြို့")}<select value={profileForm.district} onChange={(event) => updateProfileLocation({ district: event.target.value })}>{districtOptions.map((district) => <option value={district} key={district}>{district}</option>)}</select></label>
+              <label>{copy("TOWNSHIP", "မြို့နယ်")}<select value={profileForm.location_id} onChange={(event) => updateProfileLocation({ location_id: event.target.value })}>{profileTownshipOptions.map((location) => <option value={location.id} key={location.id}>{location.township} · {location.pcode}</option>)}</select></label>
               <label>{copy("POSITION", "ကစားသည့်နေရာ")}<select value={profileForm.preferred_position} onChange={(event) => setProfileForm((current) => ({ ...current, preferred_position: event.target.value as PreferredPosition }))}>{positionOptions.map((position) => <option value={position} key={position}>{t(position)}</option>)}</select></label>
               <label>{copy("SKILL LEVEL", "ကစားအဆင့်")}<select value={profileForm.skill_level} onChange={(event) => setProfileForm((current) => ({ ...current, skill_level: event.target.value as SkillLevel }))}>{skillOptions.map((skill) => <option value={skill} key={skill}>{t(skill)}</option>)}</select></label>
-              <label className="wide">{copy("AVAILABILITY", "အားလပ်ချိန်")}<input value={profileForm.availability} onChange={(event) => setProfileForm((current) => ({ ...current, availability: event.target.value }))} placeholder={copy("Weekdays after 6 PM · Weekends", "ရုံးဖွင့်ရက် ညနေ ၆ နာရီနောက်ပိုင်း · ပိတ်ရက်များ")} /></label>
+              <div className="availability-picker wide">
+                <span>{copy("AVAILABILITY", "အားလပ်ချိန်")}</span>
+                <div>
+                  {availabilityOptions.map((option) => (
+                    <button type="button" className={profileForm.availability_slots.includes(option.id) ? "active" : ""} onClick={() => toggleAvailability(option.id)} key={option.id}>
+                      {language === "MM" ? option.mm : option.en}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="private-fields wide">
                 <span>{copy("PRIVATE CONTACT", "ကိုယ်ပိုင်ဆက်သွယ်ရန်")}</span>
                 <label>{copy("PHONE / CONTACT", "ဖုန်း / ဆက်သွယ်ရန်")}<input value={profileForm.contact_number} onChange={(event) => setProfileForm((current) => ({ ...current, contact_number: event.target.value }))} placeholder="+95..." /></label>

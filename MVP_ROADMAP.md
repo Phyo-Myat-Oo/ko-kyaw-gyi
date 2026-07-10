@@ -35,14 +35,14 @@ Primary home-screen action: **Find a match near you.**
 ### 1. Accounts And Profiles
 
 - `[~]` Phone or email sign-up
-- `[x]` Player and team-captain roles
+- `[x]` Every player can join matches and organize/captain when needed
 - `[~]` Myanmar and English language support
 - `[x]` Player name
-- `[~]` Player photo
-- `[x]` Township
+- `[x]` Player photo upload
+- `[x]` State/region, district/city, and township from MIMU v9.4 metadata
 - `[x]` Preferred position
 - `[x]` Skill level
-- `[x]` Availability
+- `[x]` Interactive availability slots
 - `[x]` Optional emergency/contact information kept private
 - `[x]` Profile setup screen after first sign-in
 - `[x]` Edit profile screen
@@ -203,7 +203,9 @@ Start with **Accounts and Profiles**:
 - `[x]` Create profile setup screen after login
 - `[x]` Create edit profile screen
 - `[x]` Save/read profile data from Supabase
-- `[x]` Add role selector: Player / Captain / Both
-- `[x]` Add township, position, skill level, and availability fields
+- `[x]` Remove role selector; every player can host or join
+- `[x]` Add state/region, district/city, township, position, skill level, and availability fields
+- `[x]` Use MIMU v9.4 township metadata from Supabase locations
+- `[x]` Replace photo URL input with Supabase Storage upload
 - `[x]` Keep emergency/contact fields private
 - `[x]` Apply English/Myanmar translations to every new field
