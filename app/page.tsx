@@ -261,7 +261,8 @@ export default function Home() {
     ),
     [],
   );
-  const [matches, setMatches] = useState(starterMatches);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [matchesLoading, setMatchesLoading] = useState(true);
   const [selectedVenueId, setSelectedVenueId] = useState("thuwunna");
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [activeTab, setActiveTab] = useState("explore");
@@ -282,6 +283,7 @@ export default function Home() {
 
   useEffect(() => {
     let mounted = true;
+    setMatchesLoading(true);
 
     supabase.auth.getUser().then(({ data }) => {
       if (mounted) setUser(data.user);
@@ -299,7 +301,13 @@ export default function Home() {
         .order("starts_at", { ascending: true })
         .limit(12);
 
-      if (!mounted || error || !data?.length) return;
+      if (!mounted) return;
+
+      if (error || !data?.length) {
+        setMatches(starterMatches);
+        setMatchesLoading(false);
+        return;
+      }
 
       const remoteMatches: Match[] = data.map((row, index) => {
         const teamValue = row.home_team as unknown;
@@ -339,6 +347,7 @@ export default function Home() {
       });
 
       setMatches(remoteMatches);
+      setMatchesLoading(false);
     }
 
     loadMatches();
@@ -568,7 +577,9 @@ export default function Home() {
               </select>
             </label>
             <button onClick={() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth" })}>
-              {language === "MM" ? `ကိုက်ညီသောပွဲ ${filteredMatches.length} ပွဲကြည့်မည်` : `SHOW ${filteredMatches.length} MATCHES`}
+              {matchesLoading
+                ? (language === "MM" ? "ပွဲများတင်နေသည်..." : "LOADING MATCHES")
+                : (language === "MM" ? `ကိုက်ညီသောပွဲ ${filteredMatches.length} ပွဲကြည့်မည်` : `SHOW ${filteredMatches.length} MATCHES`)}
             </button>
           </section>
 
@@ -586,10 +597,13 @@ export default function Home() {
 
             <div className="discovery-grid">
               <div className="match-list">
-                {filteredMatches.length === 0 && (
+                {matchesLoading && (
+                  <div className="empty-state loading-state"><b>{language === "MM" ? "ပွဲများတင်နေသည်..." : "Loading matches..."}</b><span>{language === "MM" ? "နေ့ရက်နှင့်အချိန်မှန်များကို ပြင်ဆင်နေသည်" : "Preparing the latest dates and times."}</span></div>
+                )}
+                {!matchesLoading && filteredMatches.length === 0 && (
                   <div className="empty-state"><b>{t("No exact matches yet.")}</b><span>{t("Try another area or level.")}</span></div>
                 )}
-                {filteredMatches.map((match) => {
+                {!matchesLoading && filteredMatches.map((match) => {
                   const venue = venues.find((item) => item.id === match.venueId) ?? venues[0];
                   const requested = joined.includes(match.id);
                   return (
