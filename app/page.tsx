@@ -26,6 +26,152 @@ type Match = {
   accent: "lime" | "orange" | "blue";
 };
 
+const myanmarCopy: Record<string, string> = {
+  "All Yangon": "ရန်ကုန်မြို့အားလုံး",
+  Thingangyun: "သင်္ဃန်းကျွန်း",
+  Hlaing: "လှိုင်",
+  Sanchaung: "စမ်းချောင်း",
+  "Thuwunna Futsal Arena": "သုဝဏ္ဏ ဖူဆယ်ကွင်း",
+  "Hlaing Indoor Court": "လှိုင် မိုးလုံလေလုံကွင်း",
+  "Sanchaung Sports Hub": "စမ်းချောင်း အားကစားကွင်း",
+  "Waizayantar Road, Thingangyun, Yangon": "ဝေဇယန္တာလမ်း၊ သင်္ဃန်းကျွန်း၊ ရန်ကုန်",
+  "Insein Road, Hlaing Township, Yangon": "အင်းစိန်လမ်း၊ လှိုင်မြို့နယ်၊ ရန်ကုန်",
+  "Baho Road, Sanchaung Township, Yangon": "ဗဟိုလမ်း၊ စမ်းချောင်းမြို့နယ်၊ ရန်ကုန်",
+  Today: "ယနေ့",
+  Tomorrow: "မနက်ဖြန်",
+  Saturday: "စနေနေ့",
+  Friday: "သောကြာနေ့",
+  Weekend: "စနေ၊ တနင်္ဂနွေ",
+  "This week": "ယခုအပတ်",
+  "Friday Night Five": "သောကြာည ဖူဆယ်ပွဲ",
+  "Hlaing Challengers": "လှိုင် စိန်ခေါ်ပွဲ",
+  "Weekend Kickabout": "ပိတ်ရက် အပျော်ကန်ပွဲ",
+  "New Futsal Match": "ဖူဆယ်ပွဲအသစ်",
+  "2 spots left": "ကစားသမား ၂ နေရာလို",
+  "Opponent needed": "ပြိုင်ဘက်အသင်းလို",
+  "1 goalkeeper needed": "ဂိုးသမား ၁ ဦးလို",
+  "Players needed": "ကစားသမားများလို",
+  Beginner: "အခြေခံ",
+  Intermediate: "အလယ်အလတ်",
+  Competitive: "ပြိုင်ပွဲအဆင့်",
+  "8,000 MMK": "၈,၀၀၀ ကျပ်",
+  "7,000 MMK": "၇,၀၀၀ ကျပ်",
+  "35,000 MMK / team": "တစ်သင်း ၃၅,၀၀၀ ကျပ်",
+  "5v5 · 90 min": "၅ ဦးစီ · မိနစ် ၉၀",
+  "5v5 · 60 min": "၅ ဦးစီ · မိနစ် ၆၀",
+  "Ko Min Thant": "ကိုမင်းသန့်",
+  "Falcon FC": "ဖယ်လ်ကွန် အသင်း",
+  "May Zin Oo": "မေဇင်ဦး",
+  You: "သင်",
+  "Find matches": "ပွဲရှာရန်",
+  Venues: "ကွင်းများ",
+  Teams: "အသင်းများ",
+  "My matches": "ကျွန်ုပ်၏ပွဲများ",
+  Explore: "ရှာဖွေ",
+  Map: "မြေပုံ",
+  Create: "ပွဲဖန်တီး",
+  Matches: "ပွဲများ",
+  Profile: "ကိုယ်ရေးအကျဉ်း",
+  "YANGON · MATCHMAKING IS LIVE": "ရန်ကုန် · ပွဲချိတ်ဆက်မှု စတင်ပါပြီ",
+  "FIND YOUR": "သင့်အတွက်",
+  "NEXT MATCH": "နောက်ပွဲကိုရှာပါ",
+  "Discover futsal games near you, fill the last spots, and get on the court without the group-chat chaos.": "သင့်အနီးရှိ ဖူဆယ်ပွဲများကို ရှာဖွေပြီး လိုအပ်သည့်ကစားသမားနေရာများ ဖြည့်ကာ အလွယ်တကူ ကွင်းထဲဝင်ကစားလိုက်ပါ။",
+  "FIND A MATCH": "ပွဲရှာမည်",
+  "CREATE MATCH": "ပွဲဖန်တီးမည်",
+  "games this week": "ယခုအပတ် ပွဲများ",
+  "active players": "လက်ရှိကစားသမား",
+  "verified venues": "အတည်ပြုထားသောကွင်း",
+  "LIVE IN THINGANGYUN": "သင်္ဃန်းကျွန်းတွင် တိုက်ရိုက်",
+  "TONIGHT": "ယနေ့ည",
+  "THUWUNNA": "သုဝဏ္ဏ",
+  "View on map": "မြေပုံတွင်ကြည့်ရန်",
+  LOCATION: "တည်နေရာ",
+  WHEN: "အချိန်",
+  LEVEL: "ကစားမှုအဆင့်",
+  "All levels": "အဆင့်အားလုံး",
+  "OPEN GAMES": "ပါဝင်နိုင်သောပွဲများ",
+  "PLAY THIS WEEK": "ယခုအပတ် ကစားမည်",
+  List: "စာရင်း",
+  "No exact matches yet.": "ကိုက်ညီသောပွဲ မရှိသေးပါ။",
+  "Try another area or level.": "အခြားနေရာ သို့မဟုတ် အဆင့်ကို ရွေးကြည့်ပါ။",
+  "PER PLAYER": "တစ်ဦးလျှင်",
+  "REQUEST SPOT": "ပါဝင်ခွင့်တောင်းမည်",
+  "REQUEST SENT": "တောင်းဆိုပြီး",
+  "LIVE MAP": "တိုက်ရိုက်မြေပုံ",
+  "SELECTED VENUE": "ရွေးထားသောကွင်း",
+  DIRECTIONS: "လမ်းညွှန်",
+  "FIND YOUR GAME": "သင့်ပွဲကိုရှာပါ",
+  "Filter by area, time, level and budget.": "နေရာ၊ အချိန်၊ အဆင့်နှင့် ကုန်ကျစရိတ်အလိုက် စစ်ထုတ်ပါ။",
+  "REQUEST A SPOT": "ပါဝင်ခွင့်တောင်းပါ",
+  "The captain confirms your place.": "အသင်းခေါင်းဆောင်က သင့်နေရာကို အတည်ပြုပေးမည်။",
+  "SHOW UP & PLAY": "ကွင်းသို့လာပြီး ကစားပါ",
+  "Get directions, reminders and your roster.": "လမ်းညွှန်၊ သတိပေးချက်နှင့် လူစာရင်းကို ကြည့်ပါ။",
+  "YANGON VENUES": "ရန်ကုန် ဖူဆယ်ကွင်းများ",
+  "FIND YOUR COURT": "သင့်ကွင်းကိုရှာပါ",
+  "Browse verified futsal venues and see open games nearby.": "အတည်ပြုထားသော ဖူဆယ်ကွင်းများနှင့် အနီးအနားရှိ ပွဲများကို ကြည့်ရှုပါ။",
+  "GET DIRECTIONS": "လမ်းညွှန်ရယူမည်",
+  "YOUR SCHEDULE": "သင့်ပွဲအစီအစဉ်",
+  "MY MATCHES": "ကျွန်ုပ်၏ပွဲများ",
+  "Requests, confirmed games and match-day details in one place.": "တောင်းဆိုမှု၊ အတည်ပြုပွဲနှင့် ပွဲနေ့အသေးစိတ်ကို တစ်နေရာတည်းတွင်ကြည့်ပါ။",
+  REQUESTED: "တောင်းဆိုထား",
+  CONFIRMED: "အတည်ပြုပြီး",
+  PLAYED: "ကစားပြီး",
+  RELIABILITY: "ယုံကြည်ရမှု",
+  "NEXT MATCH · CONFIRMED": "နောက်ပွဲ · အတည်ပြုပြီး",
+  "OPEN MATCH ROOM": "ပွဲခန်းသို့ဝင်မည်",
+  "RECENT ACTIVITY": "လတ်တလောလှုပ်ရှားမှု",
+  "Spot confirmed": "ပါဝင်ခွင့်အတည်ပြုပြီး",
+  "Captain sent an update": "အသင်းခေါင်းဆောင်၏ အသိပေးချက်",
+  "Fair-play rating received": "အားကစားစိတ်ဓာတ် အဆင့်သတ်မှတ်ချက်ရရှိ",
+  "Bring a dark jersey": "အရောင်ရင့်ဂျာစီ ယူလာပါ",
+  "CLUB HOUSE": "အသင်းနေရာ",
+  "YOUR TEAM": "သင့်အသင်း",
+  "Keep the squad ready and find your next opponent.": "အသင်းလူစာရင်းကို ပြင်ဆင်ပြီး နောက်ပြိုင်ဘက်ကို ရှာပါ။",
+  "INTERMEDIATE · HLAING": "အလယ်အလတ် · လှိုင်",
+  "FALCON NINE FC": "ဖယ်လ်ကွန် နိုင်း အသင်း",
+  "8 active players · Captain: Min Thant": "ကစားသမား ၈ ဦး · အသင်းခေါင်းဆောင် မင်းသန့်",
+  "INVITE PLAYER": "ကစားသမားဖိတ်မည်",
+  Captain: "အသင်းခေါင်းဆောင်",
+  Pivot: "ရှေ့တန်း",
+  Winger: "တောင်ပံ",
+  Fixo: "နောက်တန်း",
+  Goalkeeper: "ဂိုးသမား",
+  "Open spot": "လူလိုနေရာ",
+  Invite: "ဖိတ်ခေါ်ရန်",
+  "VERIFIED PLAYER": "အတည်ပြုကစားသမား",
+  "Pivot / Winger · Intermediate · Hlaing": "ရှေ့တန်း / တောင်ပံ · အလယ်အလတ် · လှိုင်",
+  "EDIT PROFILE": "ကိုယ်ရေးအချက်အလက်ပြင်မည်",
+  MATCHES: "ပွဲအရေအတွက်",
+  "FAIR PLAY": "အားကစားစိတ်ဓာတ်",
+  ATTENDANCE: "တက်ရောက်မှု",
+  "MVP VOTES": "အကောင်းဆုံးကစားသမားမဲ",
+  AVAILABILITY: "အားလပ်ချိန်",
+  "Ready to play": "ကစားရန်အဆင်သင့်",
+  "Weekdays after 6 PM · Weekends": "ရုံးဖွင့်ရက် ညနေ ၆ နာရီနောက်ပိုင်း · ပိတ်ရက်များ",
+  UPDATE: "ပြင်ဆင်မည်",
+  TEAM: "အသင်း",
+  "Captain · 8 active players": "အသင်းခေါင်းဆောင် · ကစားသမား ၈ ဦး",
+  "VIEW TEAM": "အသင်းကြည့်မည်",
+  "CAPTAINS & ORGANIZERS": "အသင်းခေါင်းဆောင်နှင့် စီစဉ်သူများ",
+  "CREATE A MATCH": "ပွဲဖန်တီးမည်",
+  "Publish an open game and start filling your roster.": "ပါဝင်နိုင်သောပွဲကို ဖန်တီးပြီး လူစာရင်း စတင်ဖြည့်ပါ။",
+  "MATCH TITLE": "ပွဲအမည်",
+  VENUE: "ကွင်း",
+  "SKILL LEVEL": "ကစားမှုအဆင့်",
+  DATE: "ရက်စွဲ",
+  "START TIME": "စတင်ချိန်",
+  "FEE PER PLAYER": "တစ်ဦးလျှင် ကုန်ကျစရိတ်",
+  "OPEN SPOTS": "လိုအပ်သောနေရာ",
+  "PUBLISH MATCH": "ပွဲတင်မည်",
+  "MATCH ROOM": "ပွဲခန်း",
+  FORMAT: "ပွဲပုံစံ",
+  FEE: "ကုန်ကျစရိတ်",
+  Organizer: "စီစဉ်သူ",
+  "Open roster": "လူစာရင်းဖွင့်ထား",
+  "CAPTAIN'S NOTE": "အသင်းခေါင်းဆောင်၏ မှတ်ချက်",
+  "Arrive 15 minutes early. Bring a dark jersey and indoor shoes.": "၁၅ မိနစ်စောလာပါ။ အရောင်ရင့်ဂျာစီနှင့် မိုးလုံလေလုံဖိနပ် ယူလာပါ။",
+};
+
 const venues: Venue[] = [
   {
     id: "thuwunna",
@@ -115,6 +261,7 @@ export default function Home() {
   const [createOpen, setCreateOpen] = useState(false);
   const [language, setLanguage] = useState<"EN" | "MM">("EN");
   const [toast, setToast] = useState("");
+  const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
 
   const selectedVenue = venues.find((venue) => venue.id === selectedVenueId) ?? venues[0];
   const filteredMatches = useMemo(
@@ -135,7 +282,7 @@ export default function Home() {
   function requestSpot(match: Match) {
     if (!joined.includes(match.id)) {
       setJoined((current) => [...current, match.id]);
-      notify(`Request sent to ${match.organizer}`);
+      notify(language === "MM" ? `${t(match.organizer)} ထံ တောင်းဆိုချက်ပို့ပြီးပါပြီ` : `Request sent to ${match.organizer}`);
     }
   }
 
@@ -162,15 +309,15 @@ export default function Home() {
     setSelectedVenueId(venueId);
     setCreateOpen(false);
     setActiveTab("explore");
-    notify("Your match is live");
+    notify(language === "MM" ? "သင့်ပွဲကို တင်ပြီးပါပြီ" : "Your match is live");
   }
 
   const navItems = [
-    ["explore", "⌂", language === "MM" ? "ရှာဖွေ" : "Explore"],
-    ["map", "⌖", language === "MM" ? "မြေပုံ" : "Map"],
-    ["create", "+", language === "MM" ? "ဖန်တီး" : "Create"],
-    ["matches", "▣", language === "MM" ? "ပွဲများ" : "Matches"],
-    ["profile", "●", language === "MM" ? "ကိုယ်ရေး" : "Profile"],
+    ["explore", "⌂", t("Explore")],
+    ["map", "⌖", t("Map")],
+    ["create", "+", t("Create")],
+    ["matches", "▣", t("Matches")],
+    ["profile", "●", t("Profile")],
   ];
 
   function navigate(tab: string) {
@@ -183,31 +330,31 @@ export default function Home() {
   }
 
   return (
-    <main className="app-shell">
+    <main className="app-shell" lang={language === "MM" ? "my" : "en"}>
       <header className="topbar">
-        <button className="brand" onClick={() => navigate("explore")} aria-label="Pwal Kya Mal home">
+        <button className="brand" onClick={() => navigate("explore")} aria-label={language === "MM" ? "ပွဲကစားမယ် ပင်မစာမျက်နှာ" : "Pwal Kya Mal home"}>
           <span className="brand-mark">PK</span>
           <span>
             <b>PWAL KYA MAL</b>
-            <small>MYANMAR FUTSAL</small>
+            <small>{language === "MM" ? "မြန်မာ ဖူဆယ်" : "MYANMAR FUTSAL"}</small>
           </span>
         </button>
 
-        <nav className="desktop-nav" aria-label="Primary navigation">
-          <button className={activeTab === "explore" ? "active" : ""} onClick={() => navigate("explore")}>Find matches</button>
-          <button className={activeTab === "map" ? "active" : ""} onClick={() => navigate("map")}>Venues</button>
-          <button className={activeTab === "teams" ? "active" : ""} onClick={() => navigate("teams")}>Teams</button>
-          <button className={activeTab === "matches" ? "active" : ""} onClick={() => navigate("matches")}>My matches</button>
+        <nav className="desktop-nav" aria-label={language === "MM" ? "အဓိက လမ်းညွှန်" : "Primary navigation"}>
+          <button className={activeTab === "explore" ? "active" : ""} onClick={() => navigate("explore")}>{t("Find matches")}</button>
+          <button className={activeTab === "map" ? "active" : ""} onClick={() => navigate("map")}>{t("Venues")}</button>
+          <button className={activeTab === "teams" ? "active" : ""} onClick={() => navigate("teams")}>{t("Teams")}</button>
+          <button className={activeTab === "matches" ? "active" : ""} onClick={() => navigate("matches")}>{t("My matches")}</button>
         </nav>
 
         <div className="top-actions">
-          <button className="language" onClick={() => setLanguage(language === "EN" ? "MM" : "EN")} aria-label="Change language">
+          <button className="language" onClick={() => setLanguage(language === "EN" ? "MM" : "EN")} aria-label={language === "MM" ? "ဘာသာစကားပြောင်းရန်" : "Change language"}>
             {language === "EN" ? "မြန်မာ" : "EN"}
           </button>
-          <button className="notification" onClick={() => notify("You're all caught up")} aria-label="Notifications">
+          <button className="notification" onClick={() => notify(language === "MM" ? "အသိပေးချက်အားလုံး ဖတ်ပြီးပါပြီ" : "You're all caught up")} aria-label={language === "MM" ? "အသိပေးချက်များ" : "Notifications"}>
             <span>3</span>⌁
           </button>
-          <button className="avatar" onClick={() => navigate("profile")} aria-label="Open profile">MT</button>
+          <button className="avatar" onClick={() => navigate("profile")} aria-label={language === "MM" ? "ကိုယ်ရေးအကျဉ်းဖွင့်ရန်" : "Open profile"}>MT</button>
         </div>
       </header>
 
@@ -215,97 +362,93 @@ export default function Home() {
         <>
           <section className="hero">
             <div className="hero-copy">
-              <div className="eyebrow"><span /> YANGON · MATCHMAKING IS LIVE</div>
+              <div className="eyebrow"><span /> {t("YANGON · MATCHMAKING IS LIVE")}</div>
               <h1>
-                {language === "MM" ? "ပွဲကစားမယ်" : "FIND YOUR"}
-                <em>{language === "MM" ? "ကွင်းထဲမှာဆုံမယ်" : "NEXT MATCH"}</em>
+                {language === "MM" ? "ပွဲကစားမယ်" : t("FIND YOUR")}
+                <em>{language === "MM" ? "နောက်ပွဲကိုရှာပါ" : t("NEXT MATCH")}</em>
               </h1>
-              <p>
-                {language === "MM"
-                  ? "ရန်ကုန်မြို့အနီးဆုံး ဖူဆယ်ပွဲများကို ရှာဖွေပြီး အသင်းနှင့်ကစားသမားများကို ချိတ်ဆက်ပါ။"
-                  : "Discover futsal games near you, fill the last spots, and get on the court without the group-chat chaos."}
-              </p>
+              <p>{t("Discover futsal games near you, fill the last spots, and get on the court without the group-chat chaos.")}</p>
               <div className="hero-actions">
                 <button className="primary-cta" onClick={() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth" })}>
-                  FIND A MATCH <span>→</span>
+                  {t("FIND A MATCH")} <span>→</span>
                 </button>
-                <button className="secondary-cta" onClick={() => setCreateOpen(true)}>+ CREATE MATCH</button>
+                <button className="secondary-cta" onClick={() => setCreateOpen(true)}>+ {t("CREATE MATCH")}</button>
               </div>
               <div className="trust-row">
-                <div><b>24</b><span>games this week</span></div>
-                <div><b>380+</b><span>active players</span></div>
-                <div><b>18</b><span>verified venues</span></div>
+                <div><b>24</b><span>{t("games this week")}</span></div>
+                <div><b>380+</b><span>{t("active players")}</span></div>
+                <div><b>18</b><span>{t("verified venues")}</span></div>
               </div>
             </div>
 
-            <div className="hero-visual" aria-label="Live match preview">
+            <div className="hero-visual" aria-label={language === "MM" ? "တိုက်ရိုက်ပွဲ အကြိုကြည့်ရှုမှု" : "Live match preview"}>
               <div className="court-lines"><span className="court-circle" /></div>
-              <div className="live-label"><span /> LIVE IN THINGANGYUN</div>
+              <div className="live-label"><span /> {t("LIVE IN THINGANGYUN")}</div>
               <div className="scoreboard">
-                <small>FRIDAY NIGHT FIVE</small>
-                <div><b>7</b><i>:</i><b>00</b><em>PM</em></div>
-                <span>2 SPOTS LEFT</span>
+                <small>{t("Friday Night Five").toUpperCase()}</small>
+                <div><b>7</b><i>:</i><b>00</b><em>{language === "MM" ? "ည" : "PM"}</em></div>
+                <span>{t("2 spots left").toUpperCase()}</span>
               </div>
               <div className="player-token p1">7</div>
               <div className="player-token p2">10</div>
               <div className="player-token p3">1</div>
               <button className="venue-ticket" onClick={() => setActiveTab("map")}>
-                <span>TONIGHT</span>
-                <b>THUWUNNA</b>
-                <small>View on map →</small>
+                <span>{t("TONIGHT")}</span>
+                <b>{t("THUWUNNA")}</b>
+                <small>{t("View on map")} →</small>
               </button>
             </div>
           </section>
 
-          <section className="quick-search" aria-label="Match filters">
+          <section className="quick-search" aria-label={language === "MM" ? "ပွဲစစ်ထုတ်မှုများ" : "Match filters"}>
             <label>
-              <span>⌖ LOCATION</span>
+              <span>⌖ {t("LOCATION")}</span>
               <select value={area} onChange={(event) => setArea(event.target.value)}>
-                <option>All Yangon</option>
-                <option>Thingangyun</option>
-                <option>Hlaing</option>
-                <option>Sanchaung</option>
+                <option value="All Yangon">{t("All Yangon")}</option>
+                <option value="Thingangyun">{t("Thingangyun")}</option>
+                <option value="Hlaing">{t("Hlaing")}</option>
+                <option value="Sanchaung">{t("Sanchaung")}</option>
               </select>
             </label>
             <label>
-              <span>◷ WHEN</span>
-              <select aria-label="Match date">
-                <option>This week</option>
-                <option>Today</option>
-                <option>Tomorrow</option>
-                <option>Weekend</option>
+              <span>◷ {t("WHEN")}</span>
+              <select aria-label={language === "MM" ? "ပွဲရက်စွဲ" : "Match date"}>
+                <option>{t("This week")}</option>
+                <option>{t("Today")}</option>
+                <option>{t("Tomorrow")}</option>
+                <option>{t("Weekend")}</option>
               </select>
             </label>
             <label>
-              <span>⚡ LEVEL</span>
+              <span>⚡ {t("LEVEL")}</span>
               <select value={level} onChange={(event) => setLevel(event.target.value)}>
-                <option>All levels</option>
-                <option>Beginner</option>
-                <option>Intermediate</option>
-                <option>Competitive</option>
+                <option value="All levels">{t("All levels")}</option>
+                <option value="Beginner">{t("Beginner")}</option>
+                <option value="Intermediate">{t("Intermediate")}</option>
+                <option value="Competitive">{t("Competitive")}</option>
               </select>
             </label>
             <button onClick={() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth" })}>
-              SHOW {filteredMatches.length} MATCHES
+              {language === "MM" ? `ကိုက်ညီသောပွဲ ${filteredMatches.length} ပွဲကြည့်မည်` : `SHOW ${filteredMatches.length} MATCHES`}
             </button>
           </section>
 
           <section className="match-section" id="match-board">
             <div className="section-heading">
               <div>
-                <span className="section-kicker">OPEN GAMES</span>
-                <h2>PLAY THIS WEEK</h2>
+                <span className="section-kicker">{t("OPEN GAMES")}</span>
+                <h2>{t("PLAY THIS WEEK")}</h2>
               </div>
-              <div className="view-switch" aria-label="View options">
-                <button className="active">▤ List</button>
-                <button onClick={() => setActiveTab("map")}>⌖ Map</button>
+              <div className="view-switch" aria-label={language === "MM" ? "မြင်ကွင်းရွေးချယ်မှုများ" : "View options"}>
+                <button className="active">▤ {t("List")}</button>
+                <button onClick={() => setActiveTab("map")}>⌖ {t("Map")}</button>
               </div>
             </div>
 
             <div className="discovery-grid">
               <div className="match-list">
                 {filteredMatches.length === 0 && (
-                  <div className="empty-state"><b>No exact matches yet.</b><span>Try another area or level.</span></div>
+                  <div className="empty-state"><b>{t("No exact matches yet.")}</b><span>{t("Try another area or level.")}</span></div>
                 )}
                 {filteredMatches.map((match) => {
                   const venue = venues.find((item) => item.id === match.venueId) ?? venues[0];
@@ -313,19 +456,19 @@ export default function Home() {
                   return (
                     <article className={`match-card ${match.accent}`} key={match.id}>
                       <button className="card-main" onClick={() => { setSelectedMatch(match); setSelectedVenueId(match.venueId); }}>
-                        <div className="date-block"><b>{match.date.slice(0, 3).toUpperCase()}</b><span>{match.time}</span></div>
+                        <div className="date-block"><b>{t(match.date)}</b><span>{match.time}</span></div>
                         <div className="match-info">
-                          <div className="match-tags"><span>{match.level}</span><em>{match.need}</em></div>
-                          <h3>{match.title}</h3>
-                          <p>⌖ {venue.name} · {match.format}</p>
-                          <div className="organizer"><span>{match.organizer.slice(0, 2).toUpperCase()}</span><b>{match.organizer}</b><i>✓</i></div>
+                          <div className="match-tags"><span>{t(match.level)}</span><em>{t(match.need)}</em></div>
+                          <h3>{t(match.title)}</h3>
+                          <p>⌖ {t(venue.name)} · {t(match.format)}</p>
+                          <div className="organizer"><span>{match.organizer.slice(0, 2).toUpperCase()}</span><b>{t(match.organizer)}</b><i>✓</i></div>
                         </div>
                       </button>
                       <div className="card-action">
-                        <span>PER PLAYER</span>
-                        <b>{match.fee}</b>
+                        <span>{t("PER PLAYER")}</span>
+                        <b>{t(match.fee)}</b>
                         <button className={requested ? "requested" : ""} onClick={() => requestSpot(match)}>
-                          {requested ? "REQUEST SENT ✓" : "REQUEST SPOT →"}
+                          {requested ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}
                         </button>
                       </div>
                     </article>
@@ -335,13 +478,13 @@ export default function Home() {
 
               <aside className="map-panel">
                 <div className="map-head">
-                  <div><span>LIVE MAP</span><b>{selectedVenue.name}</b></div>
+                  <div><span>{t("LIVE MAP")}</span><b>{t(selectedVenue.name)}</b></div>
                   <span className="powered">OpenStreetMap</span>
                 </div>
                 <iframe
                   key={selectedVenue.id}
                   src={mapUrl(selectedVenue)}
-                  title={`Map showing ${selectedVenue.name}`}
+                  title={language === "MM" ? `${t(selectedVenue.name)} မြေပုံ` : `Map showing ${selectedVenue.name}`}
                   loading="lazy"
                   referrerPolicy="no-referrer"
                 />
@@ -352,40 +495,40 @@ export default function Home() {
                       key={venue.id}
                       onClick={() => setSelectedVenueId(venue.id)}
                     >
-                      <span>{index + 1}</span><b>{venue.area}</b>
+                      <span>{index + 1}</span><b>{t(venue.area)}</b>
                     </button>
                   ))}
                 </div>
                 <div className="selected-venue">
-                  <div><small>SELECTED VENUE</small><b>{selectedVenue.name}</b><span>{selectedVenue.address}</span></div>
-                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">DIRECTIONS ↗</a>
+                  <div><small>{t("SELECTED VENUE")}</small><b>{t(selectedVenue.name)}</b><span>{t(selectedVenue.address)}</span></div>
+                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">{t("DIRECTIONS")} ↗</a>
                 </div>
               </aside>
             </div>
           </section>
 
           <section className="how-it-works">
-            <div><span>01</span><b>FIND YOUR GAME</b><p>Filter by area, time, level and budget.</p></div>
-            <div><span>02</span><b>REQUEST A SPOT</b><p>The captain confirms your place.</p></div>
-            <div><span>03</span><b>SHOW UP & PLAY</b><p>Get directions, reminders and your roster.</p></div>
+            <div><span>01</span><b>{t("FIND YOUR GAME")}</b><p>{t("Filter by area, time, level and budget.")}</p></div>
+            <div><span>02</span><b>{t("REQUEST A SPOT")}</b><p>{t("The captain confirms your place.")}</p></div>
+            <div><span>03</span><b>{t("SHOW UP & PLAY")}</b><p>{t("Get directions, reminders and your roster.")}</p></div>
           </section>
         </>
       )}
 
       {activeTab === "map" && (
         <section className="standalone-view map-view">
-          <div className="view-intro"><span>YANGON VENUES</span><h1>FIND YOUR COURT</h1><p>Browse verified futsal venues and see open games nearby.</p></div>
+          <div className="view-intro"><span>{t("YANGON VENUES")}</span><h1>{t("FIND YOUR COURT")}</h1><p>{t("Browse verified futsal venues and see open games nearby.")}</p></div>
           <div className="full-map-layout">
             <div className="venue-list">
               {venues.map((venue, index) => (
                 <button className={selectedVenueId === venue.id ? "active" : ""} key={venue.id} onClick={() => setSelectedVenueId(venue.id)}>
-                  <span>{String(index + 1).padStart(2, "0")}</span><div><b>{venue.name}</b><small>{venue.address}</small></div><em>→</em>
+                  <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(venue.name)}</b><small>{t(venue.address)}</small></div><em>→</em>
                 </button>
               ))}
             </div>
             <div className="map-large">
-              <iframe key={selectedVenue.id} src={mapUrl(selectedVenue)} title={`Interactive map of ${selectedVenue.name}`} referrerPolicy="no-referrer" />
-              <div className="map-floating-card"><span>{selectedVenue.area}</span><b>{selectedVenue.name}</b><small>{matches.filter((match) => match.venueId === selectedVenue.id).length} open match today</small><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">GET DIRECTIONS ↗</a></div>
+              <iframe key={selectedVenue.id} src={mapUrl(selectedVenue)} title={language === "MM" ? `${t(selectedVenue.name)} အပြန်အလှန်အသုံးပြုနိုင်သောမြေပုံ` : `Interactive map of ${selectedVenue.name}`} referrerPolicy="no-referrer" />
+              <div className="map-floating-card"><span>{t(selectedVenue.area)}</span><b>{t(selectedVenue.name)}</b><small>{language === "MM" ? `ယနေ့ ပွဲ ${matches.filter((match) => match.venueId === selectedVenue.id).length} ပွဲရှိသည်` : `${matches.filter((match) => match.venueId === selectedVenue.id).length} open match today`}</small><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a></div>
             </div>
           </div>
         </section>
@@ -393,44 +536,47 @@ export default function Home() {
 
       {activeTab === "matches" && (
         <section className="standalone-view dashboard-view">
-          <div className="view-intro"><span>YOUR SCHEDULE</span><h1>MY MATCHES</h1><p>Requests, confirmed games and match-day details in one place.</p></div>
-          <div className="status-row"><div><span>REQUESTED</span><b>{joined.length}</b></div><div><span>CONFIRMED</span><b>2</b></div><div><span>PLAYED</span><b>18</b></div><div><span>RELIABILITY</span><b>96%</b></div></div>
+          <div className="view-intro"><span>{t("YOUR SCHEDULE")}</span><h1>{t("MY MATCHES")}</h1><p>{t("Requests, confirmed games and match-day details in one place.")}</p></div>
+          <div className="status-row"><div><span>{t("REQUESTED")}</span><b>{joined.length}</b></div><div><span>{t("CONFIRMED")}</span><b>2</b></div><div><span>{t("PLAYED")}</span><b>18</b></div><div><span>{t("RELIABILITY")}</span><b>96%</b></div></div>
           <div className="dashboard-grid">
             <div className="next-match">
-              <span className="live-badge">NEXT MATCH · CONFIRMED</span>
-              <h2>FRIDAY NIGHT FIVE</h2>
-              <p>Today · 7:00 PM · Thuwunna Futsal Arena</p>
+              <span className="live-badge">{t("NEXT MATCH · CONFIRMED")}</span>
+              <h2>{t("Friday Night Five")}</h2>
+              <p>{t("Today")} · 7:00 PM · {t("Thuwunna Futsal Arena")}</p>
               <div className="roster"><span>MT</span><span>KA</span><span>ZN</span><span>HP</span><span className="open">+2</span></div>
-              <button onClick={() => setSelectedMatch(matches[0])}>OPEN MATCH ROOM →</button>
+              <button onClick={() => setSelectedMatch(matches[0])}>{t("OPEN MATCH ROOM")} →</button>
             </div>
-            <div className="activity-panel"><span>RECENT ACTIVITY</span><ul><li><b>Spot confirmed</b><small>Friday Night Five · 12 min ago</small></li><li><b>Captain sent an update</b><small>Bring a dark jersey · 1 hr ago</small></li><li><b>Fair-play rating received</b><small>Weekend Kickabout · 2 days ago</small></li></ul></div>
+            <div className="activity-panel"><span>{t("RECENT ACTIVITY")}</span><ul><li><b>{t("Spot confirmed")}</b><small>{t("Friday Night Five")} · {language === "MM" ? "လွန်ခဲ့သော ၁၂ မိနစ်" : "12 min ago"}</small></li><li><b>{t("Captain sent an update")}</b><small>{t("Bring a dark jersey")} · {language === "MM" ? "လွန်ခဲ့သော ၁ နာရီ" : "1 hr ago"}</small></li><li><b>{t("Fair-play rating received")}</b><small>{t("Weekend Kickabout")} · {language === "MM" ? "လွန်ခဲ့သော ၂ ရက်" : "2 days ago"}</small></li></ul></div>
           </div>
         </section>
       )}
 
       {activeTab === "teams" && (
         <section className="standalone-view team-view">
-          <div className="view-intro"><span>CLUB HOUSE</span><h1>YOUR TEAM</h1><p>Keep the squad ready and find your next opponent.</p></div>
+          <div className="view-intro"><span>{t("CLUB HOUSE")}</span><h1>{t("YOUR TEAM")}</h1><p>{t("Keep the squad ready and find your next opponent.")}</p></div>
           <div className="team-card">
             <div className="team-crest">F9</div>
-            <div><span>INTERMEDIATE · HLAING</span><h2>FALCON NINE FC</h2><p>8 active players · Captain: Min Thant</p></div>
-            <button onClick={() => notify("Invite link copied")}>+ INVITE PLAYER</button>
+            <div><span>{t("INTERMEDIATE · HLAING")}</span><h2>{t("FALCON NINE FC")}</h2><p>{t("8 active players · Captain: Min Thant")}</p></div>
+            <button onClick={() => notify(language === "MM" ? "ဖိတ်ခေါ်လင့်ခ်ကို ကူးယူပြီးပါပြီ" : "Invite link copied")}>+ {t("INVITE PLAYER")}</button>
           </div>
           <div className="squad-grid">
-            {["Min Thant · Captain", "Aung Ko · Pivot", "Zin Nyi · Winger", "Htet Paing · Fixo", "Kyaw Swar · Goalkeeper", "Open spot · Invite"].map((player, index) => <div className={index === 5 ? "open" : ""} key={player}><span>{index === 5 ? "+" : player.split(" ").map((word) => word[0]).slice(0, 2).join("")}</span><b>{player.split(" · ")[0]}</b><small>{player.split(" · ")[1]}</small></div>)}
+            {(language === "MM"
+              ? ["မင်းသန့် · အသင်းခေါင်းဆောင်", "အောင်ကို · ရှေ့တန်း", "ဇင်ညီ · တောင်ပံ", "ထက်ပိုင် · နောက်တန်း", "ကျော်စွာ · ဂိုးသမား", "လူလိုနေရာ · ဖိတ်ခေါ်ရန်"]
+              : ["Min Thant · Captain", "Aung Ko · Pivot", "Zin Nyi · Winger", "Htet Paing · Fixo", "Kyaw Swar · Goalkeeper", "Open spot · Invite"]
+            ).map((player, index) => <div className={index === 5 ? "open" : ""} key={player}><span>{index === 5 ? "+" : index + 1}</span><b>{player.split(" · ")[0]}</b><small>{player.split(" · ")[1]}</small></div>)}
           </div>
         </section>
       )}
 
       {activeTab === "profile" && (
         <section className="standalone-view profile-view">
-          <div className="profile-hero"><div className="profile-avatar">MT</div><div><span>VERIFIED PLAYER ✓</span><h1>MIN THANT</h1><p>Pivot / Winger · Intermediate · Hlaing</p></div><button onClick={() => notify("Profile editing is ready")}>EDIT PROFILE</button></div>
-          <div className="profile-stats"><div><b>46</b><span>MATCHES</span></div><div><b>4.9</b><span>FAIR PLAY</span></div><div><b>96%</b><span>ATTENDANCE</span></div><div><b>12</b><span>MVP VOTES</span></div></div>
-          <div className="profile-panels"><div><span>AVAILABILITY</span><h3>Ready to play</h3><p>Weekdays after 6 PM · Weekends</p><button onClick={() => notify("Availability updated")}>UPDATE</button></div><div><span>TEAM</span><h3>Falcon Nine FC</h3><p>Captain · 8 active players</p><button onClick={() => setActiveTab("teams")}>VIEW TEAM</button></div></div>
+          <div className="profile-hero"><div className="profile-avatar">MT</div><div><span>{t("VERIFIED PLAYER")} ✓</span><h1>{language === "MM" ? "မင်းသန့်" : "MIN THANT"}</h1><p>{t("Pivot / Winger · Intermediate · Hlaing")}</p></div><button onClick={() => notify(language === "MM" ? "ကိုယ်ရေးအချက်အလက် ပြင်ဆင်နိုင်ပါပြီ" : "Profile editing is ready")}>{t("EDIT PROFILE")}</button></div>
+          <div className="profile-stats"><div><b>46</b><span>{t("MATCHES")}</span></div><div><b>4.9</b><span>{t("FAIR PLAY")}</span></div><div><b>96%</b><span>{t("ATTENDANCE")}</span></div><div><b>12</b><span>{t("MVP VOTES")}</span></div></div>
+          <div className="profile-panels"><div><span>{t("AVAILABILITY")}</span><h3>{t("Ready to play")}</h3><p>{t("Weekdays after 6 PM · Weekends")}</p><button onClick={() => notify(language === "MM" ? "အားလပ်ချိန် ပြင်ဆင်ပြီးပါပြီ" : "Availability updated")}>{t("UPDATE")}</button></div><div><span>{t("TEAM")}</span><h3>{t("FALCON NINE FC")}</h3><p>{t("Captain · 8 active players")}</p><button onClick={() => setActiveTab("teams")}>{t("VIEW TEAM")}</button></div></div>
         </section>
       )}
 
-      <nav className="mobile-nav" aria-label="Mobile navigation">
+      <nav className="mobile-nav" aria-label={language === "MM" ? "မိုဘိုင်း လမ်းညွှန်" : "Mobile navigation"}>
         {navItems.map(([id, icon, label]) => (
           <button className={`${activeTab === id ? "active" : ""} ${id === "create" ? "create" : ""}`} key={id} onClick={() => navigate(id)}>
             <span>{icon}</span><small>{label}</small>
@@ -441,19 +587,19 @@ export default function Home() {
       {createOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setCreateOpen(false)}>
           <section className="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-title" onMouseDown={(event) => event.stopPropagation()}>
-            <button className="modal-close" onClick={() => setCreateOpen(false)} aria-label="Close create match form">×</button>
-            <span className="section-kicker">CAPTAINS & ORGANIZERS</span>
-            <h2 id="create-title">CREATE A MATCH</h2>
-            <p>Publish an open game and start filling your roster.</p>
-            <form onSubmit={createMatch}>
-              <label className="wide">MATCH TITLE<input name="title" required defaultValue="Friday Night Five" /></label>
-              <label>VENUE<select name="venue" defaultValue="thuwunna">{venues.map((venue) => <option value={venue.id} key={venue.id}>{venue.name}</option>)}</select></label>
-              <label>SKILL LEVEL<select name="level" defaultValue="Intermediate"><option>Beginner</option><option>Intermediate</option><option>Competitive</option></select></label>
-              <label>DATE<input name="date" required defaultValue="Friday" /></label>
-              <label>START TIME<input name="time" required defaultValue="7:00 PM" /></label>
-              <label>FEE PER PLAYER<input name="fee" inputMode="numeric" defaultValue="8000" /></label>
-              <label>OPEN SPOTS<input name="need" defaultValue="2 spots left" /></label>
-              <button type="submit">PUBLISH MATCH →</button>
+            <button className="modal-close" onClick={() => setCreateOpen(false)} aria-label={language === "MM" ? "ပွဲဖန်တီးပုံစံ ပိတ်ရန်" : "Close create match form"}>×</button>
+            <span className="section-kicker">{t("CAPTAINS & ORGANIZERS")}</span>
+            <h2 id="create-title">{t("CREATE A MATCH")}</h2>
+            <p>{t("Publish an open game and start filling your roster.")}</p>
+            <form onSubmit={createMatch} key={language}>
+              <label className="wide">{t("MATCH TITLE")}<input name="title" required defaultValue={t("Friday Night Five")} /></label>
+              <label>{t("VENUE")}<select name="venue" defaultValue="thuwunna">{venues.map((venue) => <option value={venue.id} key={venue.id}>{t(venue.name)}</option>)}</select></label>
+              <label>{t("SKILL LEVEL")}<select name="level" defaultValue="Intermediate"><option value="Beginner">{t("Beginner")}</option><option value="Intermediate">{t("Intermediate")}</option><option value="Competitive">{t("Competitive")}</option></select></label>
+              <label>{t("DATE")}<input name="date" required defaultValue={t("Friday")} /></label>
+              <label>{t("START TIME")}<input name="time" required defaultValue="7:00 PM" /></label>
+              <label>{t("FEE PER PLAYER")}<input name="fee" inputMode="numeric" defaultValue="8000" /></label>
+              <label>{t("OPEN SPOTS")}<input name="need" defaultValue={t("2 spots left")} /></label>
+              <button type="submit">{t("PUBLISH MATCH")} →</button>
             </form>
           </section>
         </div>
@@ -462,14 +608,14 @@ export default function Home() {
       {selectedMatch && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setSelectedMatch(null)}>
           <section className="match-room" role="dialog" aria-modal="true" aria-labelledby="room-title" onMouseDown={(event) => event.stopPropagation()}>
-            <button className="modal-close" onClick={() => setSelectedMatch(null)} aria-label="Close match room">×</button>
-            <span className="room-status">MATCH ROOM · {selectedMatch.date.toUpperCase()}</span>
-            <h2 id="room-title">{selectedMatch.title}</h2>
-            <p>{selectedMatch.time} · {venues.find((venue) => venue.id === selectedMatch.venueId)?.name}</p>
-            <div className="room-grid"><div><span>FORMAT</span><b>{selectedMatch.format}</b></div><div><span>LEVEL</span><b>{selectedMatch.level}</b></div><div><span>FEE</span><b>{selectedMatch.fee}</b></div></div>
-            <div className="room-roster"><div><span>MT</span><b>{selectedMatch.organizer}</b><small>Organizer ✓</small></div><div><span>AK</span><b>Aung Ko</b><small>Confirmed</small></div><div><span>ZN</span><b>Zin Nyi</b><small>Confirmed</small></div><div className="open"><span>+</span><b>{selectedMatch.need}</b><small>Open roster</small></div></div>
-            <div className="room-note"><span>CAPTAIN'S NOTE</span><p>Arrive 15 minutes early. Bring a dark jersey and indoor shoes.</p></div>
-            <div className="room-actions"><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">GET DIRECTIONS ↗</a><button onClick={() => requestSpot(selectedMatch)}>{joined.includes(selectedMatch.id) ? "REQUEST SENT ✓" : "REQUEST SPOT →"}</button></div>
+            <button className="modal-close" onClick={() => setSelectedMatch(null)} aria-label={language === "MM" ? "ပွဲခန်းပိတ်ရန်" : "Close match room"}>×</button>
+            <span className="room-status">{t("MATCH ROOM")} · {t(selectedMatch.date)}</span>
+            <h2 id="room-title">{t(selectedMatch.title)}</h2>
+            <p>{selectedMatch.time} · {t(venues.find((venue) => venue.id === selectedMatch.venueId)?.name ?? "")}</p>
+            <div className="room-grid"><div><span>{t("FORMAT")}</span><b>{t(selectedMatch.format)}</b></div><div><span>{t("LEVEL")}</span><b>{t(selectedMatch.level)}</b></div><div><span>{t("FEE")}</span><b>{t(selectedMatch.fee)}</b></div></div>
+            <div className="room-roster"><div><span>MT</span><b>{t(selectedMatch.organizer)}</b><small>{t("Organizer")} ✓</small></div><div><span>AK</span><b>{language === "MM" ? "အောင်ကို" : "Aung Ko"}</b><small>{t("CONFIRMED")}</small></div><div><span>ZN</span><b>{language === "MM" ? "ဇင်ညီ" : "Zin Nyi"}</b><small>{t("CONFIRMED")}</small></div><div className="open"><span>+</span><b>{t(selectedMatch.need)}</b><small>{t("Open roster")}</small></div></div>
+            <div className="room-note"><span>{t("CAPTAIN'S NOTE")}</span><p>{t("Arrive 15 minutes early. Bring a dark jersey and indoor shoes.")}</p></div>
+            <div className="room-actions"><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a><button onClick={() => requestSpot(selectedMatch)}>{joined.includes(selectedMatch.id) ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}</button></div>
           </section>
         </div>
       )}

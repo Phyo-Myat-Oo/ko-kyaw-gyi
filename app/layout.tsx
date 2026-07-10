@@ -1,4 +1,9 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/manrope";
+import "@fontsource/noto-sans-myanmar/400.css";
+import "@fontsource/noto-sans-myanmar/600.css";
+import "@fontsource/noto-sans-myanmar/700.css";
+import "@fontsource/noto-sans-myanmar/800.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,7 +23,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="my">
+    <html lang="en">
       <body>{children}</body>
     </html>
   );

@@ -9,11 +9,12 @@
   --blue: #5c8cff;
   --muted: #a9ae9f;
   --line: rgba(243, 245, 236, 0.14);
+  --font-app: "Manrope Variable", "Noto Sans Myanmar", sans-serif;
 }
 
-* { box-sizing: border-box; }
+* { box-sizing: border-box; font-family: var(--font-app) !important; }
 html { scroll-behavior: smooth; background: var(--ink); }
-body { margin: 0; background: var(--ink); color: var(--paper); font-family: "Myanmar Text", "Noto Sans Myanmar", Arial, Helvetica, sans-serif; }
+body { margin: 0; background: var(--ink); color: var(--paper); font-family: var(--font-app); }
 button, input, select { font: inherit; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { color: inherit; }
