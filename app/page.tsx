@@ -76,6 +76,56 @@ type ProfileForm = {
   emergency_contact_phone: string;
 };
 
+type TeamRole = "captain" | "co_captain" | "player";
+
+type Team = {
+  id: string;
+  team_code: string;
+  name: string;
+  captain_id: string;
+  location_id: string | null;
+  logo_path: string | null;
+  skill_level: SkillLevel | null;
+  looking_for_players: boolean;
+  status: "active" | "archived";
+  created_at: string;
+};
+
+type TeamMemberProfile = Pick<PlayerProfile, "id" | "display_name" | "photo_url" | "preferred_position" | "skill_level">;
+
+type TeamMember = {
+  team_id: string;
+  user_id: string;
+  role: TeamRole;
+  status: "active" | "removed";
+  joined_at: string;
+  profile: TeamMemberProfile | null;
+};
+
+type TeamJoinRequest = {
+  id: string;
+  team_id: string;
+  user_id: string;
+  requested_at: string;
+  requester: TeamMemberProfile | null;
+};
+
+type CaptainTransfer = {
+  id: string;
+  team_id: string;
+  team_name: string;
+};
+
+type TeamForm = {
+  name: string;
+  location_id: string;
+  region: string;
+  district: string;
+  area: string;
+  skill_level: SkillLevel;
+  looking_for_players: boolean;
+};
+
 const defaultProfileForm: ProfileForm = {
   display_name: "",
   photo_url: "",
@@ -89,6 +139,16 @@ const defaultProfileForm: ProfileForm = {
   contact_number: "",
   emergency_contact_name: "",
   emergency_contact_phone: "",
+};
+
+const defaultTeamForm: TeamForm = {
+  name: "",
+  location_id: "",
+  region: "Yangon",
+  district: "Yangon (East)",
+  area: "Thingangyun",
+  skill_level: "Intermediate",
+  looking_for_players: false,
 };
 
 const positionOptions: PreferredPosition[] = ["Universal", "Goalkeeper", "Defender", "Winger", "Pivot"];
@@ -385,6 +445,24 @@ export default function Home() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [locations, setLocations] = useState<LocationOption[]>([]);
   const [photoUploading, setPhotoUploading] = useState(false);
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [teamMemberships, setTeamMemberships] = useState<Record<string, TeamRole>>({});
+  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [teamRequests, setTeamRequests] = useState<TeamJoinRequest[]>([]);
+  const [incomingCaptainTransfers, setIncomingCaptainTransfers] = useState<CaptainTransfer[]>([]);
+  const [teamsLoading, setTeamsLoading] = useState(false);
+  const [teamRosterLoading, setTeamRosterLoading] = useState(false);
+  const [teamModalOpen, setTeamModalOpen] = useState(false);
+  const [teamModalMode, setTeamModalMode] = useState<"create" | "edit">("create");
+  const [teamForm, setTeamForm] = useState<TeamForm>(defaultTeamForm);
+  const [teamLogoFile, setTeamLogoFile] = useState<File | null>(null);
+  const [teamBusy, setTeamBusy] = useState(false);
+  const [teamError, setTeamError] = useState("");
+  const [inviteLink, setInviteLink] = useState("");
+  const [sharedTeamCode, setSharedTeamCode] = useState("");
+  const [sharedTeam, setSharedTeam] = useState<Team | null>(null);
+  const [sharedJoinRequested, setSharedJoinRequested] = useState(false);
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
   const copy = (english: string, myanmar: string) => (language === "MM" ? myanmar : english);
   const availabilityLabel = (slot: AvailabilitySlot) => {
@@ -471,6 +549,8 @@ export default function Home() {
       if (!mounted) return;
       setUser(data.user);
       loadProfile(data.user, false);
+      loadTeams(data.user);
+      loadIncomingCaptainTransfers(data.user);
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -478,6 +558,8 @@ export default function Home() {
       const nextUser = session?.user ?? null;
       setUser(nextUser);
       loadProfile(nextUser, Boolean(nextUser));
+      loadTeams(nextUser);
+      loadIncomingCaptainTransfers(nextUser);
     });
 
     async function loadMatches() {
@@ -580,6 +662,200 @@ export default function Home() {
     () => locations.find((location) => location.id === profile?.location_id) ?? locations.find((location) => location.township === profile?.area),
     [locations, profile],
   );
+  const selectedTeam = useMemo(() => teams.find((team) => team.id === selectedTeamId) ?? null, [teams, selectedTeamId]);
+  const selectedTeamRole = selectedTeam ? teamMemberships[selectedTeam.id] : undefined;
+  const isSelectedTeamCaptain = Boolean(selectedTeam && selectedTeam.captain_id === user?.id && selectedTeamRole === "captain");
+  const canManageSelectedTeam = selectedTeamRole === "captain" || selectedTeamRole === "co_captain";
+  const selectedTeamLocation = useMemo(
+    () => locations.find((location) => location.id === selectedTeam?.location_id) ?? null,
+    [locations, selectedTeam],
+  );
+  const teamDistrictOptions = useMemo(
+    () => Array.from(new Set(locations.filter((location) => location.region === teamForm.region).map((location) => location.district))),
+    [locations, teamForm.region],
+  );
+  const teamTownshipOptions = useMemo(
+    () => locations.filter((location) => location.region === teamForm.region && location.district === teamForm.district),
+    [locations, teamForm.region, teamForm.district],
+  );
+
+  function getTeamLogoUrl(path: string | null | undefined) {
+    if (!path) return "";
+    return supabase.storage.from("team-logos").getPublicUrl(path).data.publicUrl;
+  }
+
+  function normalizeTeam(value: unknown): Team | null {
+    const team = (Array.isArray(value) ? value[0] : value) as Team | null;
+    return team?.id ? team : null;
+  }
+
+  function normalizeTeamProfile(value: unknown): TeamMemberProfile | null {
+    const profileValue = (Array.isArray(value) ? value[0] : value) as TeamMemberProfile | null;
+    return profileValue?.id ? profileValue : null;
+  }
+
+  async function loadTeams(currentUser: User | null) {
+    if (!currentUser) {
+      setTeams([]);
+      setTeamMemberships({});
+      setSelectedTeamId(null);
+      setTeamMembers([]);
+      setTeamRequests([]);
+      return;
+    }
+
+    setTeamsLoading(true);
+    const { data, error } = await supabase
+      .from("team_members")
+      .select("team_id,role,team:teams!team_members_team_id_fkey(id,team_code,name,captain_id,location_id,logo_path,skill_level,looking_for_players,status,created_at)")
+      .eq("user_id", currentUser.id)
+      .eq("status", "active")
+      .order("joined_at", { ascending: true });
+
+    if (error) {
+      setTeamsLoading(false);
+      setTeamError(error.message);
+      return;
+    }
+
+    const rows = (data ?? []) as Array<{ team_id: string; role: TeamRole; team: unknown }>;
+    const nextTeams = rows
+      .map((row) => ({ team: normalizeTeam(row.team), role: row.role }))
+      .filter((row): row is { team: Team; role: TeamRole } => Boolean(row.team))
+      .map((row) => row.team);
+    const nextMemberships = Object.fromEntries(
+      rows.filter((row) => normalizeTeam(row.team)).map((row) => [row.team_id, row.role]),
+    ) as Record<string, TeamRole>;
+
+    setTeams(nextTeams);
+    setTeamMemberships(nextMemberships);
+    setSelectedTeamId((current) => nextTeams.some((team) => team.id === current) ? current : nextTeams[0]?.id ?? null);
+    setTeamsLoading(false);
+  }
+
+  async function loadTeamMembers(teamId: string | null) {
+    if (!teamId || !user) {
+      setTeamMembers([]);
+      return;
+    }
+
+    setTeamRosterLoading(true);
+    const { data, error } = await supabase
+      .from("team_members")
+      .select("team_id,user_id,role,status,joined_at,profile:profiles!team_members_user_id_fkey(id,display_name,photo_url,preferred_position,skill_level)")
+      .eq("team_id", teamId)
+      .eq("status", "active")
+      .order("joined_at", { ascending: true });
+
+    if (error) {
+      setTeamError(error.message);
+      setTeamRosterLoading(false);
+      return;
+    }
+
+    setTeamMembers(
+      ((data ?? []) as Array<Omit<TeamMember, "profile"> & { profile: unknown }>).map((member) => ({
+        ...member,
+        profile: normalizeTeamProfile(member.profile),
+      })),
+    );
+    setTeamRosterLoading(false);
+  }
+
+  async function loadTeamRequests(teamId: string | null, canManage: boolean) {
+    if (!teamId || !canManage || !user) {
+      setTeamRequests([]);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("join_requests")
+      .select("id,team_id,user_id,requested_at,requester:profiles!join_requests_user_id_fkey(id,display_name,photo_url,preferred_position,skill_level)")
+      .eq("team_id", teamId)
+      .eq("status", "pending")
+      .order("requested_at", { ascending: true });
+
+    if (error) {
+      setTeamError(error.message);
+      return;
+    }
+
+    setTeamRequests(
+      ((data ?? []) as Array<Omit<TeamJoinRequest, "requester"> & { requester: unknown }>).map((request) => ({
+        ...request,
+        requester: normalizeTeamProfile(request.requester),
+      })),
+    );
+  }
+
+  async function loadIncomingCaptainTransfers(currentUser: User | null) {
+    if (!currentUser) {
+      setIncomingCaptainTransfers([]);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("captain_transfer_requests")
+      .select("id,team_id,team:teams!captain_transfer_requests_team_id_fkey(id,name)")
+      .eq("to_user_id", currentUser.id)
+      .eq("status", "pending");
+
+    if (error) return;
+
+    setIncomingCaptainTransfers(
+      ((data ?? []) as Array<{ id: string; team_id: string; team: unknown }>).map((transfer) => {
+        const team = normalizeTeam(transfer.team) as Pick<Team, "name"> | null;
+        return { id: transfer.id, team_id: transfer.team_id, team_name: team?.name ?? copy("A team", "အသင်းတစ်သင်း") };
+      }),
+    );
+  }
+
+  async function loadSharedTeam(teamCode: string) {
+    const { data, error } = await supabase
+      .from("teams")
+      .select("id,team_code,name,captain_id,location_id,logo_path,skill_level,looking_for_players,status,created_at")
+      .eq("team_code", teamCode)
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (error || !data) {
+      setSharedTeam(null);
+      return;
+    }
+
+    setSharedTeam(data as Team);
+  }
+
+  useEffect(() => {
+    if (!locations.length || teamForm.location_id) return;
+    const defaultLocation = locations.find((location) => location.region === "Yangon" && location.township === "Thingangyun") ?? locations[0];
+    setTeamForm((current) => ({
+      ...current,
+      location_id: defaultLocation.id,
+      region: defaultLocation.region,
+      district: defaultLocation.district,
+      area: defaultLocation.township,
+    }));
+  }, [locations, teamForm.location_id]);
+
+  useEffect(() => {
+    loadTeamMembers(selectedTeamId);
+  }, [selectedTeamId, user]);
+
+  useEffect(() => {
+    loadTeamRequests(selectedTeamId, canManageSelectedTeam);
+  }, [selectedTeamId, canManageSelectedTeam, user]);
+
+  useEffect(() => {
+    const teamCode = new URLSearchParams(window.location.search).get("team")?.trim().toUpperCase();
+    if (!teamCode) return;
+    setSharedTeamCode(teamCode);
+    setActiveTab("teams");
+  }, []);
+
+  useEffect(() => {
+    if (sharedTeamCode) loadSharedTeam(sharedTeamCode);
+  }, [sharedTeamCode]);
 
   function notify(message: string) {
     setToast(message);
@@ -597,6 +873,25 @@ export default function Home() {
 
   function updateProfileLocation(next: Partial<Pick<ProfileForm, "region" | "district" | "location_id" | "area">>) {
     setProfileForm((current) => {
+      const nextRegion = next.region ?? current.region;
+      const nextDistrict = next.district ?? (next.region ? "" : current.district);
+      const availableTownships = locations.filter((location) => location.region === nextRegion && (!nextDistrict || location.district === nextDistrict));
+      const chosenLocation = next.location_id
+        ? locations.find((location) => location.id === next.location_id)
+        : availableTownships[0];
+
+      return {
+        ...current,
+        region: nextRegion,
+        district: chosenLocation?.district ?? nextDistrict,
+        location_id: chosenLocation?.id ?? "",
+        area: chosenLocation?.township ?? "",
+      };
+    });
+  }
+
+  function updateTeamLocation(next: Partial<Pick<TeamForm, "region" | "district" | "location_id" | "area">>) {
+    setTeamForm((current) => {
       const nextRegion = next.region ?? current.region;
       const nextDistrict = next.district ?? (next.region ? "" : current.district);
       const availableTownships = locations.filter((location) => location.region === nextRegion && (!nextDistrict || location.district === nextDistrict));
@@ -644,6 +939,266 @@ export default function Home() {
     const { data } = supabase.storage.from("profile-photos").getPublicUrl(path);
     setProfileForm((current) => ({ ...current, photo_url: data.publicUrl }));
     notify(copy("Photo uploaded. Save profile to keep it.", "ဓာတ်ပုံတင်ပြီးပါပြီ။ သိမ်းရန် ကိုယ်ရေးအချက်အလက် သိမ်းပါ။"));
+  }
+
+  function formatTeamError(message: string) {
+    const teamErrors: Record<string, [string, string]> = {
+      profile_required: ["Complete your player profile before creating a team.", "အသင်းမဖန်တီးမီ ကစားသမားအချက်အလက်ကို အရင်ဖြည့်ပါ။"],
+      invalid_location: ["Choose a valid township.", "မှန်ကန်သော မြို့နယ်ကို ရွေးပါ။"],
+      invalid_skill_level: ["Choose a valid skill level.", "မှန်ကန်သော ကစားအဆင့်ကို ရွေးပါ။"],
+      team_name_too_short: ["Team name must be at least 2 characters.", "အသင်းအမည်သည် အနည်းဆုံး စာလုံး ၂ လုံးရှိရမည်။"],
+      not_team_manager: ["Only a captain or co-captain can do that.", "အသင်းခေါင်းဆောင် သို့မဟုတ် တွဲဖက်ခေါင်းဆောင်သာ လုပ်နိုင်သည်။"],
+      not_team_captain: ["Only the captain can do that.", "အသင်းခေါင်းဆောင်သာ လုပ်နိုင်သည်။"],
+      transfer_captain_before_leaving: ["Transfer captaincy before leaving this team.", "အသင်းမှမထွက်မီ အသင်းခေါင်းဆောင်တာဝန် လွှဲပေးပါ။"],
+      transfer_captain_before_removing: ["Transfer captaincy before removing the captain.", "အသင်းခေါင်းဆောင်ကို မဖယ်ရှားမီ တာဝန်လွှဲပေးပါ။"],
+      already_member: ["You are already on this team.", "သင်သည် ဤအသင်း၏ အဖွဲ့ဝင် ဖြစ်ပြီးသားပါ။"],
+      request_not_pending: ["This request is no longer pending.", "ဤတောင်းဆိုချက်သည် စောင့်ဆိုင်းနေခြင်း မဟုတ်တော့ပါ။"],
+    };
+    const match = Object.entries(teamErrors).find(([code]) => message.includes(code));
+    return match ? copy(match[1][0], match[1][1]) : message;
+  }
+
+  function openTeamModal(mode: "create" | "edit", team: Team | null = selectedTeam) {
+    if (!user) {
+      openAuth("signin");
+      return;
+    }
+
+    const defaultLocation = locations.find((location) => location.region === "Yangon" && location.township === "Thingangyun") ?? locations[0];
+    const teamLocation = team?.location_id ? locations.find((location) => location.id === team.location_id) : null;
+    setTeamModalMode(mode);
+    setTeamLogoFile(null);
+    setTeamError("");
+    setInviteLink("");
+    setTeamForm(mode === "edit" && team ? {
+      name: team.name,
+      location_id: team.location_id ?? teamLocation?.id ?? defaultLocation?.id ?? "",
+      region: teamLocation?.region ?? defaultLocation?.region ?? "Yangon",
+      district: teamLocation?.district ?? defaultLocation?.district ?? "",
+      area: teamLocation?.township ?? defaultLocation?.township ?? "",
+      skill_level: team.skill_level ?? "Intermediate",
+      looking_for_players: team.looking_for_players,
+    } : {
+      ...defaultTeamForm,
+      location_id: defaultLocation?.id ?? "",
+      region: defaultLocation?.region ?? "Yangon",
+      district: defaultLocation?.district ?? "",
+      area: defaultLocation?.township ?? "",
+    });
+    setTeamModalOpen(true);
+  }
+
+  async function uploadTeamLogo(teamId: string, file: File) {
+    if (!file.type.startsWith("image/")) {
+      throw new Error(copy("Please choose an image file.", "ဓာတ်ပုံဖိုင်ကိုသာ ရွေးပါ။"));
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      throw new Error(copy("Team logo must be under 5MB.", "အသင်းလိုဂိုသည် ၅MB အောက် ဖြစ်ရမည်။"));
+    }
+
+    const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
+    const path = `${teamId}/logo-${Date.now()}.${extension}`;
+    const { error } = await supabase.storage
+      .from("team-logos")
+      .upload(path, file, { cacheControl: "3600", upsert: false });
+
+    if (error) throw error;
+    return path;
+  }
+
+  async function submitTeam(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user) {
+      openAuth("signin");
+      return;
+    }
+    if (!teamForm.location_id) {
+      setTeamError(copy("Choose your team’s home township.", "အသင်း၏ အခြေစိုက်မြို့နယ်ကို ရွေးပါ။"));
+      return;
+    }
+
+    setTeamBusy(true);
+    setTeamError("");
+
+    try {
+      let teamId = selectedTeam?.id;
+      let logoPath = selectedTeam?.logo_path ?? null;
+
+      if (teamModalMode === "create") {
+        const { data, error } = await supabase.rpc("rpc_create_team_v2", {
+          p_name: teamForm.name.trim(),
+          p_location_id: teamForm.location_id,
+          p_skill_level: teamForm.skill_level,
+          p_looking_for_players: teamForm.looking_for_players,
+        });
+        if (error || !data) throw error ?? new Error("Could not create team.");
+        teamId = String(data);
+      }
+
+      if (!teamId) throw new Error("Team not found.");
+      if (teamLogoFile) logoPath = await uploadTeamLogo(teamId, teamLogoFile);
+
+      if (teamModalMode === "edit" || logoPath) {
+        const { error } = await supabase.rpc("rpc_update_team", {
+          p_team_id: teamId,
+          p_name: teamForm.name.trim(),
+          p_location_id: teamForm.location_id,
+          p_skill_level: teamForm.skill_level,
+          p_looking_for_players: teamForm.looking_for_players,
+          p_logo_path: logoPath,
+        });
+        if (error) throw error;
+      }
+
+      await loadTeams(user);
+      setSelectedTeamId(teamId);
+      setTeamModalOpen(false);
+      notify(teamModalMode === "create" ? copy("Team created", "အသင်းဖန်တီးပြီးပါပြီ") : copy("Team updated", "အသင်းအချက်အလက် ပြင်ပြီးပါပြီ"));
+    } catch (error) {
+      setTeamError(formatTeamError(error instanceof Error ? error.message : String(error)));
+    } finally {
+      setTeamBusy(false);
+    }
+  }
+
+  async function updateSelectedTeam(nextLookingForPlayers: boolean) {
+    if (!user || !selectedTeam) return;
+    setTeamBusy(true);
+    setTeamError("");
+    const { error } = await supabase.rpc("rpc_update_team", {
+      p_team_id: selectedTeam.id,
+      p_name: selectedTeam.name,
+      p_location_id: selectedTeam.location_id,
+      p_skill_level: selectedTeam.skill_level ?? "Intermediate",
+      p_looking_for_players: nextLookingForPlayers,
+      p_logo_path: selectedTeam.logo_path,
+    });
+    setTeamBusy(false);
+
+    if (error) {
+      setTeamError(formatTeamError(error.message));
+      return;
+    }
+    await loadTeams(user);
+    notify(nextLookingForPlayers ? copy("Your team is now looking for players", "သင့်အသင်းသည် ကစားသမားရှာနေပြီ") : copy("Your team is no longer recruiting", "သင့်အသင်းသည် ကစားသမားမရှာတော့ပါ"));
+  }
+
+  async function copyTeamInviteLink() {
+    if (!selectedTeam) return;
+    const link = `${window.location.origin}/?team=${encodeURIComponent(selectedTeam.team_code)}`;
+    setInviteLink(link);
+    try {
+      await navigator.clipboard.writeText(link);
+      notify(copy("Invite link copied", "ဖိတ်ခေါ်လင့်ခ်ကို ကူးယူပြီးပါပြီ"));
+    } catch {
+      notify(copy("Invite link is ready to copy below", "အောက်ရှိ ဖိတ်ခေါ်လင့်ခ်ကို ကူးယူနိုင်ပါသည်"));
+    }
+  }
+
+  async function requestToJoinSharedTeam() {
+    if (!sharedTeam) return;
+    if (!user) {
+      openAuth("signin");
+      return;
+    }
+
+    setTeamBusy(true);
+    const { error } = await supabase.rpc("rpc_request_join", { target_team_id: sharedTeam.id });
+    setTeamBusy(false);
+
+    if (error) {
+      setTeamError(formatTeamError(error.message));
+      return;
+    }
+    setSharedJoinRequested(true);
+    notify(copy("Join request sent to the team", "အသင်းသို့ ဝင်ခွင့်တောင်းဆိုချက် ပို့ပြီးပါပြီ"));
+  }
+
+  async function decideTeamRequest(requestId: string, approve: boolean) {
+    if (!user || !selectedTeam) return;
+    setTeamBusy(true);
+    const { error } = await supabase.rpc("rpc_decide_join_request", { request_id: requestId, approve });
+    setTeamBusy(false);
+    if (error) {
+      setTeamError(formatTeamError(error.message));
+      return;
+    }
+    await Promise.all([loadTeamMembers(selectedTeam.id), loadTeamRequests(selectedTeam.id, canManageSelectedTeam)]);
+    notify(approve ? copy("Player added to the roster", "ကစားသမားကို အသင်းစာရင်းသို့ ထည့်ပြီးပါပြီ") : copy("Join request declined", "ဝင်ခွင့်တောင်းဆိုချက်ကို ငြင်းပယ်ပြီးပါပြီ"));
+  }
+
+  async function setCoCaptain(member: TeamMember, enabled: boolean) {
+    if (!user || !selectedTeam) return;
+    setTeamBusy(true);
+    const { error } = await supabase.rpc("rpc_set_co_captain", {
+      p_team_id: selectedTeam.id,
+      p_user_id: member.user_id,
+      p_enabled: enabled,
+    });
+    setTeamBusy(false);
+    if (error) {
+      setTeamError(formatTeamError(error.message));
+      return;
+    }
+    await loadTeamMembers(selectedTeam.id);
+    notify(enabled ? copy("Co-captain assigned", "တွဲဖက်ခေါင်းဆောင် သတ်မှတ်ပြီးပါပြီ") : copy("Co-captain role removed", "တွဲဖက်ခေါင်းဆောင်တာဝန် ဖယ်ရှားပြီးပါပြီ"));
+  }
+
+  async function requestCaptainTransfer(member: TeamMember) {
+    if (!user || !selectedTeam) return;
+    setTeamBusy(true);
+    const { error } = await supabase.rpc("rpc_request_captain_transfer", {
+      target_team_id: selectedTeam.id,
+      target_user_id: member.user_id,
+    });
+    setTeamBusy(false);
+    if (error) {
+      setTeamError(formatTeamError(error.message));
+      return;
+    }
+    notify(copy("Captain transfer request sent", "အသင်းခေါင်းဆောင်တာဝန်လွှဲ တောင်းဆိုချက် ပို့ပြီးပါပြီ"));
+  }
+
+  async function acceptCaptainTransfer(transfer: CaptainTransfer) {
+    if (!user) return;
+    setTeamBusy(true);
+    const { error } = await supabase.rpc("rpc_accept_captain_transfer", { transfer_id: transfer.id });
+    setTeamBusy(false);
+    if (error) {
+      setTeamError(formatTeamError(error.message));
+      return;
+    }
+    await Promise.all([loadTeams(user), loadIncomingCaptainTransfers(user)]);
+    setSelectedTeamId(transfer.team_id);
+    notify(copy("You are now the team captain", "သင်သည် ယခု အသင်းခေါင်းဆောင် ဖြစ်ပါပြီ"));
+  }
+
+  async function removeTeamMember(member: TeamMember) {
+    if (!user || !selectedTeam) return;
+    if (!window.confirm(copy(`Remove ${member.profile?.display_name ?? "this player"} from the team?`, `${member.profile?.display_name ?? "ဤကစားသမား"} ကို အသင်းမှ ဖယ်ရှားမည်လား။`))) return;
+    setTeamBusy(true);
+    const { error } = await supabase.rpc("rpc_remove_team_member", { p_team_id: selectedTeam.id, p_user_id: member.user_id });
+    setTeamBusy(false);
+    if (error) {
+      setTeamError(formatTeamError(error.message));
+      return;
+    }
+    await loadTeamMembers(selectedTeam.id);
+    notify(copy("Player removed from the team", "ကစားသမားကို အသင်းမှ ဖယ်ရှားပြီးပါပြီ"));
+  }
+
+  async function leaveSelectedTeam() {
+    if (!user || !selectedTeam) return;
+    if (!window.confirm(copy(`Leave ${selectedTeam.name}?`, `${selectedTeam.name} မှ ထွက်မည်လား။`))) return;
+    setTeamBusy(true);
+    const { error } = await supabase.rpc("rpc_leave_team", { p_team_id: selectedTeam.id });
+    setTeamBusy(false);
+    if (error) {
+      setTeamError(formatTeamError(error.message));
+      return;
+    }
+    await loadTeams(user);
+    notify(copy("You left the team", "အသင်းမှ ထွက်ပြီးပါပြီ"));
   }
 
   function openAuth(mode: "signin" | "signup" = "signin") {
@@ -738,6 +1293,12 @@ export default function Home() {
     setPrivateContact(null);
     setProfileLoaded(false);
     setProfileOpen(false);
+    setTeams([]);
+    setTeamMemberships({});
+    setSelectedTeamId(null);
+    setTeamMembers([]);
+    setTeamRequests([]);
+    setIncomingCaptainTransfers([]);
     setActiveTab("explore");
     notify(language === "MM" ? "အကောင့်ထွက်ပြီးပါပြီ" : "Signed out");
   }
@@ -792,6 +1353,7 @@ export default function Home() {
   const navItems = [
     ["explore", "⌂", t("Explore")],
     ["map", "⌖", t("Map")],
+    ["teams", "♟", t("Teams")],
     ["create", "+", t("Create")],
     ["matches", "▣", t("Matches")],
     ["profile", "●", t("Profile")],
@@ -1039,18 +1601,109 @@ export default function Home() {
 
       {activeTab === "teams" && (
         <section className="standalone-view team-view">
-          <div className="view-intro"><span>{t("CLUB HOUSE")}</span><h1>{t("YOUR TEAM")}</h1><p>{t("Keep the squad ready and find your next opponent.")}</p></div>
-          <div className="team-card">
-            <div className="team-crest">F9</div>
-            <div><span>{t("INTERMEDIATE · HLAING")}</span><h2>{t("FALCON NINE FC")}</h2><p>{t("8 active players · Captain: Min Thant")}</p></div>
-            <button onClick={() => notify(language === "MM" ? "ဖိတ်ခေါ်လင့်ခ်ကို ကူးယူပြီးပါပြီ" : "Invite link copied")}>+ {t("INVITE PLAYER")}</button>
+          <div className="view-intro team-intro">
+            <div>
+              <span>{copy("CLUB HOUSE", "အသင်းအိမ်")}</span>
+              <h1>{copy("YOUR TEAMS", "သင့်အသင်းများ")}</h1>
+              <p>{copy("Create a squad, keep the roster ready, and share a join link when you need more players.", "အသင်းဖန်တီးပြီး လူစာရင်းကို စီမံကာ ကစားသမားလိုအပ်လျှင် ဝင်ခွင့်လင့်ခ်ကို မျှဝေပါ။")}</p>
+            </div>
+            {user && <button className="primary-cta compact" onClick={() => openTeamModal("create")}><span>+</span>{copy("CREATE TEAM", "အသင်းဖန်တီးမည်")}</button>}
           </div>
-          <div className="squad-grid">
-            {(language === "MM"
-              ? ["မင်းသန့် · အသင်းခေါင်းဆောင်", "အောင်ကို · ရှေ့တန်း", "ဇင်ညီ · တောင်ပံ", "ထက်ပိုင် · နောက်တန်း", "ကျော်စွာ · ဂိုးသမား", "လူလိုနေရာ · ဖိတ်ခေါ်ရန်"]
-              : ["Min Thant · Captain", "Aung Ko · Pivot", "Zin Nyi · Winger", "Htet Paing · Fixo", "Kyaw Swar · Goalkeeper", "Open spot · Invite"]
-            ).map((player, index) => <div className={index === 5 ? "open" : ""} key={player}><span>{index === 5 ? "+" : index + 1}</span><b>{player.split(" · ")[0]}</b><small>{player.split(" · ")[1]}</small></div>)}
-          </div>
+
+          {sharedTeam && !teams.some((team) => team.id === sharedTeam.id) && (
+            <div className="team-invite-banner">
+              <div className="team-crest small">
+                {sharedTeam.logo_path ? <img src={getTeamLogoUrl(sharedTeam.logo_path)} alt="" /> : sharedTeam.name.slice(0, 2).toUpperCase()}
+              </div>
+              <div>
+                <span>{copy("TEAM INVITATION", "အသင်းဖိတ်ခေါ်မှု")}</span>
+                <h2>{sharedTeam.name}</h2>
+                <p>{user ? copy("Use this shared link to request a place. A captain or co-captain will confirm your roster spot.", "ဤမျှဝေထားသောလင့်ခ်မှ အသင်းဝင်ခွင့်တောင်းနိုင်ပါသည်။ အသင်းခေါင်းဆောင် သို့မဟုတ် တွဲဖက်ခေါင်းဆောင်က အတည်ပြုပါမည်။") : copy("Sign in to request a place on this team.", "ဤအသင်းသို့ ဝင်ခွင့်တောင်းရန် အကောင့်ဝင်ပါ။")}</p>
+              </div>
+              <button className="primary-cta compact" disabled={teamBusy || sharedJoinRequested} onClick={user ? requestToJoinSharedTeam : () => openAuth("signin")}>{sharedJoinRequested ? copy("REQUEST SENT", "တောင်းဆိုပြီးပါပြီ") : user ? copy("REQUEST TO JOIN", "အသင်းဝင်ခွင့်တောင်းမည်") : copy("SIGN IN TO JOIN", "အကောင့်ဝင်မည်")}</button>
+            </div>
+          )}
+
+          {incomingCaptainTransfers.length > 0 && (
+            <div className="team-transfer-list">
+              {incomingCaptainTransfers.map((transfer) => (
+                <div key={transfer.id}>
+                  <div><span>{copy("CAPTAINCY OFFER", "အသင်းခေါင်းဆောင်တာဝန် ကမ်းလှမ်းမှု")}</span><b>{transfer.team_name}</b><p>{copy("Accept to become this team’s captain.", "လက်ခံလျှင် ဤအသင်း၏ အသင်းခေါင်းဆောင် ဖြစ်ပါမည်။")}</p></div>
+                  <button className="primary-cta compact" disabled={teamBusy} onClick={() => acceptCaptainTransfer(transfer)}>{copy("ACCEPT CAPTAINCY", "တာဝန်လက်ခံမည်")}</button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {teamError && <div className="auth-error team-error" role="alert">{teamError}</div>}
+
+          {!user ? (
+            <div className="team-empty-state"><b>{copy("Sign in to manage your teams", "အသင်းများကို စီမံရန် အကောင့်ဝင်ပါ")}</b><p>{copy("You can create a team, receive shared links, and manage your roster after signing in.", "အကောင့်ဝင်ပြီးနောက် အသင်းဖန်တီးခြင်း၊ မျှဝေထားသောလင့်ခ်များလက်ခံခြင်းနှင့် လူစာရင်းစီမံခြင်းတို့ကို လုပ်နိုင်ပါသည်။")}</p><button className="primary-cta compact" onClick={() => openAuth("signin")}>{copy("SIGN IN", "အကောင့်ဝင်မည်")}</button></div>
+          ) : teamsLoading ? (
+            <div className="team-empty-state"><b>{copy("Loading your teams…", "သင့်အသင်းများကို ဖွင့်နေသည်…")}</b></div>
+          ) : teams.length === 0 ? (
+            <div className="team-empty-state"><b>{copy("No team yet", "အသင်းမရှိသေးပါ")}</b><p>{copy("Start a team in your township, then invite your first players with a shareable link.", "သင့်မြို့နယ်တွင် အသင်းစတင်ဖန်တီးပြီး မျှဝေနိုင်သောလင့်ခ်ဖြင့် ပထမဆုံးကစားသမားများကို ဖိတ်ခေါ်ပါ။")}</p><button className="primary-cta compact" onClick={() => openTeamModal("create")}><span>+</span>{copy("CREATE YOUR TEAM", "သင့်အသင်းဖန်တီးမည်")}</button></div>
+          ) : selectedTeam && (
+            <>
+              {teams.length > 1 && <div className="team-switcher">{teams.map((team) => <button key={team.id} className={team.id === selectedTeam.id ? "active" : ""} onClick={() => { setSelectedTeamId(team.id); setInviteLink(""); }}>{team.name}</button>)}</div>}
+
+              <div className="team-card real-team-card">
+                <div className="team-crest">
+                  {selectedTeam.logo_path ? <img src={getTeamLogoUrl(selectedTeam.logo_path)} alt={`${selectedTeam.name} logo`} /> : selectedTeam.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div>
+                  <span>{selectedTeam.looking_for_players ? copy("LOOKING FOR PLAYERS", "ကစားသမားရှာနေသည်") : copy("TEAM READY", "အသင်းအဆင်သင့်")}</span>
+                  <h2>{selectedTeam.name}</h2>
+                  <p>{[selectedTeam.skill_level ?? copy("Skill not set", "အဆင့်မသတ်မှတ်ရသေး"), selectedTeamLocation?.township ?? copy("Township not set", "မြို့နယ်မသတ်မှတ်ရသေး"), `${teamMembers.length} ${copy("active players", "အသင်းဝင်")}`].join(" · ")}</p>
+                </div>
+                <div className="team-card-actions">
+                  {canManageSelectedTeam && <button onClick={copyTeamInviteLink}>{copy("INVITE PLAYER", "ကစားသမားဖိတ်မည်")}</button>}
+                  {canManageSelectedTeam && <button className="outline" onClick={() => openTeamModal("edit", selectedTeam)}>{copy("EDIT TEAM", "အသင်းပြင်မည်")}</button>}
+                </div>
+              </div>
+
+              <div className="team-facts">
+                <div><span>{copy("STATE / REGION", "တိုင်း/ပြည်နယ်")}</span><b>{selectedTeamLocation?.region ?? "—"}</b></div>
+                <div><span>{copy("DISTRICT / CITY", "ခရိုင်/မြို့")}</span><b>{selectedTeamLocation?.district ?? "—"}</b></div>
+                <div><span>{copy("HOME TOWNSHIP", "အခြေစိုက်မြို့နယ်")}</span><b>{selectedTeamLocation?.township ?? "—"}</b></div>
+                <div><span>{copy("TEAM LEVEL", "အသင်းအဆင့်")}</span><b>{selectedTeam.skill_level ?? "—"}</b></div>
+              </div>
+
+              {canManageSelectedTeam && <div className="team-management-bar">
+                <div><b>{selectedTeam.looking_for_players ? copy("Recruiting is on", "ကစားသမားရှာဖွေမှု ဖွင့်ထားသည်") : copy("Recruiting is off", "ကစားသမားရှာဖွေမှု ပိတ်ထားသည်")}</b><small>{copy("Show a clear public signal when your squad needs players.", "အသင်းတွင် ကစားသမားလိုအပ်သည့်အခါ အများမြင်နိုင်သော အမှတ်အသား ပြပါ။")}</small></div>
+                <button disabled={teamBusy} onClick={() => updateSelectedTeam(!selectedTeam.looking_for_players)}>{selectedTeam.looking_for_players ? copy("STOP RECRUITING", "ရှာဖွေမှုရပ်မည်") : copy("LOOKING FOR PLAYERS", "ကစားသမားရှာမည်")}</button>
+              </div>}
+
+              {inviteLink && <div className="team-share-link"><span>{copy("SHARE THIS LINK", "ဤလင့်ခ်ကို မျှဝေပါ")}</span><input readOnly value={inviteLink} aria-label={copy("Team invite link", "အသင်းဖိတ်ခေါ်လင့်ခ်")} /><button onClick={copyTeamInviteLink}>{copy("COPY AGAIN", "ထပ်ကူးမည်")}</button><small>{copy("Anyone with the link can request to join. A captain or co-captain must approve them.", "လင့်ခ်ရရှိသူတိုင်း ဝင်ခွင့်တောင်းနိုင်ပါသည်။ အသင်းခေါင်းဆောင် သို့မဟုတ် တွဲဖက်ခေါင်းဆောင်က အတည်ပြုရပါမည်။")}</small></div>}
+
+              <div className="team-roster-section">
+                <div className="team-section-heading"><div><span>{copy("TEAM ROSTER", "အသင်းလူစာရင်း")}</span><h2>{copy("Players on this team", "ဤအသင်းရှိ ကစားသမားများ")}</h2></div><b>{teamMembers.length}</b></div>
+                {teamRosterLoading ? <div className="team-empty-state compact-state"><b>{copy("Loading roster…", "လူစာရင်းဖွင့်နေသည်…")}</b></div> : <div className="team-roster-grid">
+                  {teamMembers.map((member) => {
+                    const memberName = member.profile?.display_name ?? copy("Player", "ကစားသမား");
+                    const isCaptain = member.role === "captain";
+                    const isCoCaptain = member.role === "co_captain";
+                    return <article className="team-member-card" key={member.user_id}>
+                      <div className="member-avatar">{member.profile?.photo_url ? <img src={member.profile.photo_url} alt={memberName} /> : memberName.slice(0, 1).toUpperCase()}</div>
+                      <div><b>{memberName}</b><small>{isCaptain ? copy("Captain", "အသင်းခေါင်းဆောင်") : isCoCaptain ? copy("Co-captain", "တွဲဖက်ခေါင်းဆောင်") : member.profile?.preferred_position ? t(member.profile.preferred_position) : copy("Player", "ကစားသမား")}</small></div>
+                      <span className={`role-badge ${member.role}`}>{isCaptain ? copy("CAPTAIN", "ခေါင်းဆောင်") : isCoCaptain ? copy("CO-CAPTAIN", "တွဲဖက်ခေါင်းဆောင်") : copy("PLAYER", "ကစားသမား")}</span>
+                      {isSelectedTeamCaptain && !isCaptain && <div className="member-actions">
+                        <button disabled={teamBusy} onClick={() => setCoCaptain(member, !isCoCaptain)}>{isCoCaptain ? copy("REMOVE CO-CAPTAIN", "တွဲဖက်တာဝန်ဖယ်မည်") : copy("MAKE CO-CAPTAIN", "တွဲဖက်ခေါင်းဆောင်လုပ်မည်")}</button>
+                        <button disabled={teamBusy} onClick={() => requestCaptainTransfer(member)}>{copy("MAKE CAPTAIN", "ခေါင်းဆောင်လုပ်မည်")}</button>
+                      </div>}
+                      {canManageSelectedTeam && !isCaptain && member.user_id !== user.id && <button className="member-remove" disabled={teamBusy} onClick={() => removeTeamMember(member)}>{copy("REMOVE", "ဖယ်ရှားမည်")}</button>}
+                    </article>;
+                  })}
+                </div>}
+                {!isSelectedTeamCaptain && <button className="leave-team" disabled={teamBusy} onClick={leaveSelectedTeam}>{copy("LEAVE TEAM", "အသင်းမှထွက်မည်")}</button>}
+              </div>
+
+              {canManageSelectedTeam && <div className="team-requests-section">
+                <div className="team-section-heading"><div><span>{copy("JOIN REQUESTS", "အသင်းဝင်ခွင့်တောင်းဆိုချက်များ")}</span><h2>{copy("Players waiting for a reply", "အဖြေစောင့်နေသော ကစားသမားများ")}</h2></div><b>{teamRequests.length}</b></div>
+                {teamRequests.length === 0 ? <p className="team-muted-copy">{copy("No pending requests right now.", "လက်ရှိ စောင့်ဆိုင်းနေသော တောင်းဆိုချက် မရှိပါ။")}</p> : <div className="team-request-list">{teamRequests.map((request) => <div key={request.id}><div className="member-avatar">{request.requester?.photo_url ? <img src={request.requester.photo_url} alt="" /> : (request.requester?.display_name ?? "P").slice(0, 1).toUpperCase()}</div><div><b>{request.requester?.display_name ?? copy("Player", "ကစားသမား")}</b><small>{request.requester?.preferred_position ? t(request.requester.preferred_position) : copy("Position not set", "ကစားနေရာမသတ်မှတ်ရသေး")}</small></div><div className="request-actions"><button disabled={teamBusy} onClick={() => decideTeamRequest(request.id, false)}>{copy("DECLINE", "ငြင်းမည်")}</button><button disabled={teamBusy} onClick={() => decideTeamRequest(request.id, true)}>{copy("APPROVE", "လက်ခံမည်")}</button></div></div>)}</div>}
+              </div>}
+            </>
+          )}
         </section>
       )}
 
@@ -1170,6 +1823,33 @@ export default function Home() {
               </div>
               {profileError && <div className="auth-error wide" role="alert">{profileError}</div>}
               <button type="submit" disabled={profileBusy}>{profileBusy ? copy("SAVING...", "သိမ်းနေသည်...") : copy("SAVE PROFILE →", "ကိုယ်ရေးအချက်အလက် သိမ်းမည် →")}</button>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {teamModalOpen && user && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => !teamBusy && setTeamModalOpen(false)}>
+          <section className="team-modal" role="dialog" aria-modal="true" aria-labelledby="team-modal-title" onMouseDown={(event) => event.stopPropagation()}>
+            <button className="modal-close" disabled={teamBusy} onClick={() => setTeamModalOpen(false)} aria-label={copy("Close team form", "အသင်းပုံစံ ပိတ်ရန်")}>×</button>
+            <span className="section-kicker">{teamModalMode === "create" ? copy("NEW SQUAD", "အသင်းအသစ်") : copy("TEAM SETTINGS", "အသင်းအချက်အလက်")}</span>
+            <h2 id="team-modal-title">{teamModalMode === "create" ? copy("CREATE TEAM", "အသင်းဖန်တီးမည်") : copy("EDIT TEAM", "အသင်းပြင်မည်")}</h2>
+            <p>{copy("Your name, township, skill level, and recruiting status make this team useful from day one.", "အသင်းအမည်၊ မြို့နယ်၊ ကစားအဆင့်နှင့် ကစားသမားရှာဖွေမှု အခြေအနေတို့ကို ဖြည့်သွင်းပါ။")}</p>
+            <form className="team-form" onSubmit={submitTeam}>
+              <label className="wide">{copy("TEAM NAME", "အသင်းအမည်")}<input required minLength={2} value={teamForm.name} onChange={(event) => setTeamForm((current) => ({ ...current, name: event.target.value }))} placeholder={copy("e.g. Yangon United Five", "ဥပမာ - Yangon United Five")} /></label>
+              <div className="team-logo-upload wide">
+                <div className="team-crest form-crest">{teamLogoFile ? teamLogoFile.name.slice(0, 2).toUpperCase() : selectedTeam?.logo_path ? <img src={getTeamLogoUrl(selectedTeam.logo_path)} alt="" /> : (teamForm.name.slice(0, 2).toUpperCase() || "KG")}</div>
+                <div><b>{copy("TEAM LOGO", "အသင်းလိုဂို")}</b><small>{copy("Upload a real image file — PNG, JPG, WebP or GIF, up to 5MB.", "PNG၊ JPG၊ WebP သို့မဟုတ် GIF ကို ၅MB အထိ တင်နိုင်ပါသည်။")}</small></div>
+                <label className="upload-button">{teamLogoFile ? copy("CHANGE LOGO", "လိုဂိုပြောင်းမည်") : copy("UPLOAD LOGO", "လိုဂိုတင်မည်")}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => setTeamLogoFile(event.target.files?.[0] ?? null)} /></label>
+              </div>
+              <label>{copy("STATE / REGION", "တိုင်း/ပြည်နယ်")}<select value={teamForm.region} onChange={(event) => updateTeamLocation({ region: event.target.value })}>{regionOptions.map((region) => <option value={region} key={region}>{region}</option>)}</select></label>
+              <label>{copy("DISTRICT / CITY", "ခရိုင်/မြို့")}<select value={teamForm.district} onChange={(event) => updateTeamLocation({ district: event.target.value })}>{teamDistrictOptions.map((district) => <option value={district} key={district}>{district}</option>)}</select></label>
+              <label>{copy("HOME TOWNSHIP", "အခြေစိုက်မြို့နယ်")}<select required value={teamForm.location_id} onChange={(event) => updateTeamLocation({ location_id: event.target.value })}>{teamTownshipOptions.map((location) => <option value={location.id} key={location.id}>{location.township} · {location.pcode}</option>)}</select></label>
+              <label>{copy("TEAM SKILL LEVEL", "အသင်းကစားအဆင့်")}<select value={teamForm.skill_level} onChange={(event) => setTeamForm((current) => ({ ...current, skill_level: event.target.value as SkillLevel }))}>{skillOptions.map((skill) => <option value={skill} key={skill}>{t(skill)}</option>)}</select></label>
+              <label className="team-checkbox wide"><input type="checkbox" checked={teamForm.looking_for_players} onChange={(event) => setTeamForm((current) => ({ ...current, looking_for_players: event.target.checked }))} /><span><b>{copy("LOOKING FOR PLAYERS", "ကစားသမားရှာနေသည်")}</b><small>{copy("Show a public badge so players know your squad is recruiting.", "အသင်းကစားသမားလိုအပ်နေကြောင်း အများမြင်နိုင်သော အမှတ်အသား ပြပါ။")}</small></span></label>
+              {teamModalMode === "edit" && selectedTeam && <div className="team-code wide"><span>{copy("SHARE CODE", "မျှဝေရန်ကုဒ်")}</span><b>{selectedTeam.team_code}</b><small>{copy("Use Invite player to create the shareable join link.", "မျှဝေနိုင်သော ဝင်ခွင့်လင့်ခ်ရရန် ကစားသမားဖိတ်ရန်ကို နှိပ်ပါ။")}</small></div>}
+              {teamError && <div className="auth-error wide" role="alert">{teamError}</div>}
+              <button type="submit" disabled={teamBusy}>{teamBusy ? copy("SAVING…", "သိမ်းနေသည်…") : teamModalMode === "create" ? copy("CREATE TEAM →", "အသင်းဖန်တီးမည် →") : copy("SAVE TEAM →", "အသင်းသိမ်းမည် →")}</button>
             </form>
           </section>
         </div>

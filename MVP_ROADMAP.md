@@ -50,15 +50,15 @@ Primary home-screen action: **Find a match near you.**
 
 ### 2. Team Management
 
-- `[ ]` Create a team with name
-- `[ ]` Team logo
-- `[ ]` Home township
-- `[ ]` Team skill level
-- `[ ]` Invite players using a shareable link
-- `[ ]` Manage team roster
-- `[ ]` Assign captain
-- `[ ]` Assign co-captain
-- `[ ]` Mark team as looking for players
+- `[x]` Create a team with name
+- `[x]` Team logo upload
+- `[x]` Home township from MIMU location metadata
+- `[x]` Team skill level
+- `[x]` Invite players using a shareable request link
+- `[x]` Manage team roster
+- `[x]` Assign captain with recipient confirmation
+- `[x]` Assign co-captain
+- `[x]` Mark team as looking for players
 
 ### 3. Create A Match
 
