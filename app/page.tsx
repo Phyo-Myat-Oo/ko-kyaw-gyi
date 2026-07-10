@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/client";
+import { createBrowserClient } from "@supabase/ssr";
 
 type Venue = {
   id: string;
@@ -254,7 +254,13 @@ function mapUrl(venue: Venue) {
 }
 
 export default function Home() {
-  const supabase = useMemo(() => createClient(), []);
+  const supabase = useMemo(
+    () => createBrowserClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    ),
+    [],
+  );
   const [matches, setMatches] = useState(starterMatches);
   const [selectedVenueId, setSelectedVenueId] = useState("thuwunna");
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
