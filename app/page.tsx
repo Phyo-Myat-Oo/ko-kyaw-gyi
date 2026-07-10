@@ -30,7 +30,8 @@ type Match = {
 
 type PreferredPosition = "Goalkeeper" | "Defender" | "Winger" | "Pivot" | "Universal";
 type SkillLevel = "Beginner" | "Intermediate" | "Competitive";
-type AvailabilitySlot = "weekday_evening" | "weekday_late" | "saturday_morning" | "saturday_evening" | "sunday_morning" | "sunday_evening";
+type AvailabilitySlot = "flexible" | "weekdays" | "weekends" | "daytime" | "evenings";
+type LegacyAvailabilitySlot = "weekday_evening" | "weekday_late" | "saturday_morning" | "saturday_evening" | "sunday_morning" | "sunday_evening";
 
 type LocationOption = {
   id: string;
@@ -84,7 +85,7 @@ const defaultProfileForm: ProfileForm = {
   area: "Thingangyun",
   preferred_position: "Universal",
   skill_level: "Intermediate",
-  availability_slots: ["weekday_evening"],
+  availability_slots: ["flexible"],
   contact_number: "",
   emergency_contact_name: "",
   emergency_contact_phone: "",
@@ -93,13 +94,29 @@ const defaultProfileForm: ProfileForm = {
 const positionOptions: PreferredPosition[] = ["Universal", "Goalkeeper", "Defender", "Winger", "Pivot"];
 const skillOptions: SkillLevel[] = ["Beginner", "Intermediate", "Competitive"];
 const availabilityOptions: Array<{ id: AvailabilitySlot; en: string; mm: string }> = [
-  { id: "weekday_evening", en: "Weekdays after 6 PM", mm: "ရုံးဖွင့်ရက် ညနေ ၆ နာရီနောက်ပိုင်း" },
-  { id: "weekday_late", en: "Weekdays after 8 PM", mm: "ရုံးဖွင့်ရက် ည ၈ နာရီနောက်ပိုင်း" },
-  { id: "saturday_morning", en: "Saturday morning", mm: "စနေနေ့ မနက်" },
-  { id: "saturday_evening", en: "Saturday evening", mm: "စနေနေ့ ညနေ" },
-  { id: "sunday_morning", en: "Sunday morning", mm: "တနင်္ဂနွေ မနက်" },
-  { id: "sunday_evening", en: "Sunday evening", mm: "တနင်္ဂနွေ ညနေ" },
+  { id: "flexible", en: "Flexible", mm: "အချိန်ညှိနိုင်သည်" },
+  { id: "weekdays", en: "Weekdays", mm: "ရုံးဖွင့်ရက်များ" },
+  { id: "weekends", en: "Weekends", mm: "စနေ၊ တနင်္ဂနွေ" },
+  { id: "daytime", en: "Daytime", mm: "နေ့ခင်းပိုင်း" },
+  { id: "evenings", en: "Evenings", mm: "ညနေပိုင်း" },
 ];
+
+const legacyAvailabilityMap: Record<LegacyAvailabilitySlot, AvailabilitySlot> = {
+  weekday_evening: "weekdays",
+  weekday_late: "weekdays",
+  saturday_morning: "weekends",
+  saturday_evening: "weekends",
+  sunday_morning: "weekends",
+  sunday_evening: "weekends",
+};
+
+function normaliseAvailabilitySlots(slots: string[] | null | undefined): AvailabilitySlot[] {
+  const supported = new Set(availabilityOptions.map((option) => option.id));
+  const normalised = (slots ?? [])
+    .map((slot) => legacyAvailabilityMap[slot as LegacyAvailabilitySlot] ?? slot)
+    .filter((slot): slot is AvailabilitySlot => supported.has(slot as AvailabilitySlot));
+  return [...new Set(normalised)].length ? [...new Set(normalised)] : ["flexible"];
+}
 
 const myanmarCopy: Record<string, string> = {
   "All Yangon": "ရန်ကုန်မြို့အားလုံး",
@@ -390,7 +407,7 @@ export default function Home() {
       area: profileLocation?.township ?? nextProfile?.area ?? "Thingangyun",
       preferred_position: nextProfile?.preferred_position ?? "Universal",
       skill_level: nextProfile?.skill_level ?? "Intermediate",
-      availability_slots: nextProfile?.availability_slots?.length ? nextProfile.availability_slots : ["weekday_evening"],
+      availability_slots: normaliseAvailabilitySlots(nextProfile?.availability_slots),
       contact_number: nextPrivate?.contact_number ?? "",
       emergency_contact_name: nextPrivate?.emergency_contact_name ?? "",
       emergency_contact_phone: nextPrivate?.emergency_contact_phone ?? "",
