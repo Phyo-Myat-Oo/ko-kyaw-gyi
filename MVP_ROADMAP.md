@@ -1,0 +1,209 @@
+# Ko Kyaw Gyi MVP Roadmap
+
+This file tracks the product work needed to turn the current Ko Kyaw Gyi prototype into a real Myanmar futsal matchmaking MVP.
+
+Status key:
+
+- `[ ]` Not started
+- `[~]` Partially implemented
+- `[x]` Done
+
+## Current Foundation
+
+- `[x]` Next.js app deployed on Vercel
+- `[x]` GitHub repository connected to Vercel deployments
+- `[x]` Supabase project connected
+- `[~]` English and Myanmar language support
+- `[~]` Real map view using OpenStreetMap
+- `[~]` Match discovery UI
+- `[x]` Supabase Auth sign-in/sign-up
+- `[~]` Supabase-backed public match loading
+
+## Recommended MVP Navigation
+
+- `[x]` Home
+- `[x]` Find Matches
+- `[~]` Create Match
+- `[~]` My Matches
+- `[~]` Teams
+- `[~]` Profile
+
+Primary home-screen action: **Find a match near you.**
+
+## Core MVP
+
+### 1. Accounts And Profiles
+
+- `[~]` Phone or email sign-up
+- `[x]` Player and team-captain roles
+- `[~]` Myanmar and English language support
+- `[x]` Player name
+- `[~]` Player photo
+- `[x]` Township
+- `[x]` Preferred position
+- `[x]` Skill level
+- `[x]` Availability
+- `[x]` Optional emergency/contact information kept private
+- `[x]` Profile setup screen after first sign-in
+- `[x]` Edit profile screen
+- `[x]` Public/private profile field rules
+
+### 2. Team Management
+
+- `[ ]` Create a team with name
+- `[ ]` Team logo
+- `[ ]` Home township
+- `[ ]` Team skill level
+- `[ ]` Invite players using a shareable link
+- `[ ]` Manage team roster
+- `[ ]` Assign captain
+- `[ ]` Assign co-captain
+- `[ ]` Mark team as looking for players
+
+### 3. Create A Match
+
+- `[~]` Create match UI
+- `[ ]` Save match to Supabase
+- `[ ]` Captain-only match publishing
+- `[ ]` Match date and starting time
+- `[ ]` Venue and township
+- `[ ]` Match format, such as 5v5
+- `[ ]` Team or player skill level
+- `[ ]` Number of open player/team slots
+- `[ ]` Cost per player or team
+- `[ ]` Match duration
+- `[ ]` Indoor/outdoor court
+- `[ ]` Rules and additional notes
+
+### 4. Discover Matches
+
+- `[~]` Browse upcoming matches
+- `[ ]` Search by township or venue
+- `[~]` Filter by date
+- `[~]` Filter by skill level
+- `[ ]` Filter by cost
+- `[ ]` Filter by available slots
+- `[x]` Map and list views
+- `[~]` Clear Players needed and Opponent needed labels
+- `[ ]` Save a match
+- `[ ]` Share a match
+
+### 5. Join And Confirmation Flow
+
+- `[~]` Request to join UI
+- `[ ]` Request to join as a player
+- `[ ]` Request to join as a team
+- `[ ]` Captain accepts requests
+- `[ ]` Captain rejects requests
+- `[ ]` Confirmed participant list
+- `[ ]` Waiting list when a match is full
+- `[ ]` Cancel participation
+- `[ ]` Automatically promote someone from the waiting list
+
+### 6. Match Room
+
+- `[~]` Match room UI
+- `[ ]` Dedicated route for every match: `/matches/[id]`
+- `[ ]` Match details
+- `[ ]` Teams and player roster
+- `[ ]` Venue directions
+- `[ ]` Organizer contact
+- `[ ]` Announcements
+- `[ ]` Participation status
+- `[ ]` Match countdown
+- `[ ]` Shareable match link
+
+### 7. Notifications
+
+- `[ ]` In-app notification center
+- `[ ]` Join-request alerts
+- `[ ]` Acceptance notifications
+- `[ ]` Rejection notifications
+- `[ ]` Match reminders
+- `[ ]` Venue-change alerts
+- `[ ]` Schedule-change alerts
+- `[ ]` Cancellation notifications
+- `[ ]` Push notifications later
+
+### 8. Trust And Safety
+
+- `[~]` Phone/email verification
+- `[ ]` Report users
+- `[ ]` Block users
+- `[ ]` Attendance confirmation
+- `[ ]` No-show tracking
+- `[ ]` Post-match sportsmanship rating
+- `[ ]` Organizer reliability score
+- `[ ]` Admin moderation tools
+
+### 9. Post-Match Experience
+
+- `[ ]` Record final score
+- `[ ]` Confirm whether the match happened
+- `[ ]` Rate attendance
+- `[ ]` Rate sportsmanship
+- `[ ]` Match history for players
+- `[ ]` Match history for teams
+- `[ ]` Optional MVP/player-of-the-match selection
+
+### 10. Admin Dashboard
+
+- `[ ]` Manage users
+- `[ ]` Manage teams
+- `[ ]` Manage matches
+- `[ ]` Manage venues
+- `[ ]` Review reports
+- `[ ]` Suspend abusive accounts
+- `[ ]` Manage township data
+- `[ ]` Manage venue data
+- `[ ]` View activity metrics
+- `[ ]` View completed match metrics
+- `[ ]` View cancellation metrics
+- `[ ]` View no-show metrics
+
+## Phase 2
+
+- `[ ]` Smart opponent recommendations
+- `[ ]` Smart player recommendations
+- `[ ]` Real-time match chat
+- `[ ]` Venue-owner accounts
+- `[ ]` Court availability
+- `[ ]` Online venue reservations
+- `[ ]` Deposits
+- `[ ]` Digital payments
+- `[ ]` Tournaments
+- `[ ]` Leagues
+- `[ ]` Team rankings
+- `[ ]` Player statistics
+- `[ ]` Recurring weekly matches
+- `[ ]` Push reminders
+- `[ ]` SMS reminders
+- `[ ]` Messaging-app reminders
+- `[ ]` Private invitation-only matches
+- `[ ]` PWA installation
+- `[ ]` Limited offline support
+
+## Suggested Build Order
+
+1. Accounts and profiles
+2. Team management
+3. Create match
+4. Discover matches
+5. Join and confirmation flow
+6. Match room
+7. Notifications
+8. Trust and safety
+9. Post-match experience
+10. Admin dashboard
+
+## Next Slice
+
+Start with **Accounts and Profiles**:
+
+- `[x]` Create profile setup screen after login
+- `[x]` Create edit profile screen
+- `[x]` Save/read profile data from Supabase
+- `[x]` Add role selector: Player / Captain / Both
+- `[x]` Add township, position, skill level, and availability fields
+- `[x]` Keep emergency/contact fields private
+- `[x]` Apply English/Myanmar translations to every new field

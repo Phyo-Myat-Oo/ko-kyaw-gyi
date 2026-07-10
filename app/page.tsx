@@ -28,6 +28,60 @@ type Match = {
   accent: "lime" | "orange" | "blue";
 };
 
+type ProfileRole = "player" | "captain" | "both";
+type PreferredPosition = "Goalkeeper" | "Defender" | "Winger" | "Pivot" | "Universal";
+type SkillLevel = "Beginner" | "Intermediate" | "Competitive";
+
+type PlayerProfile = {
+  id: string;
+  display_name: string;
+  photo_url: string | null;
+  area: string | null;
+  preferred_position: PreferredPosition | null;
+  skill_level: SkillLevel | null;
+  availability: string | null;
+  profile_role: ProfileRole;
+  onboarded_at: string | null;
+};
+
+type PrivateProfileContact = {
+  user_id: string;
+  contact_number: string | null;
+  emergency_contact_name: string | null;
+  emergency_contact_phone: string | null;
+};
+
+type ProfileForm = {
+  display_name: string;
+  photo_url: string;
+  area: string;
+  preferred_position: PreferredPosition;
+  skill_level: SkillLevel;
+  availability: string;
+  profile_role: ProfileRole;
+  contact_number: string;
+  emergency_contact_name: string;
+  emergency_contact_phone: string;
+};
+
+const defaultProfileForm: ProfileForm = {
+  display_name: "",
+  photo_url: "",
+  area: "Thingangyun",
+  preferred_position: "Universal",
+  skill_level: "Intermediate",
+  availability: "",
+  profile_role: "player",
+  contact_number: "",
+  emergency_contact_name: "",
+  emergency_contact_phone: "",
+};
+
+const roleOptions: ProfileRole[] = ["player", "captain", "both"];
+const positionOptions: PreferredPosition[] = ["Universal", "Goalkeeper", "Defender", "Winger", "Pivot"];
+const skillOptions: SkillLevel[] = ["Beginner", "Intermediate", "Competitive"];
+const townshipOptions = ["Thingangyun", "Hlaing", "Sanchaung", "Kamayut", "Tamwe", "Yankin", "Bahan", "Dagon"];
+
 const myanmarCopy: Record<string, string> = {
   "All Yangon": "ရန်ကုန်မြို့အားလုံး",
   Thingangyun: "သင်္ဃန်းကျွန်း",
@@ -135,10 +189,17 @@ const myanmarCopy: Record<string, string> = {
   "8 active players · Captain: Min Thant": "ကစားသမား ၈ ဦး · အသင်းခေါင်းဆောင် မင်းသန့်",
   "INVITE PLAYER": "ကစားသမားဖိတ်မည်",
   Captain: "အသင်းခေါင်းဆောင်",
+  Defender: "နောက်တန်း",
   Pivot: "ရှေ့တန်း",
   Winger: "တောင်ပံ",
   Fixo: "နောက်တန်း",
   Goalkeeper: "ဂိုးသမား",
+  Universal: "နေရာစုံ",
+  Kamayut: "ကမာရွတ်",
+  Tamwe: "တာမွေ",
+  Yankin: "ရန်ကင်း",
+  Bahan: "ဗဟန်း",
+  Dagon: "ဒဂုံ",
   "Open spot": "လူလိုနေရာ",
   Invite: "ဖိတ်ခေါ်ရန်",
   "VERIFIED PLAYER": "အတည်ပြုကစားသမား",
@@ -279,18 +340,83 @@ export default function Home() {
   const [authPassword, setAuthPassword] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [privateContact, setPrivateContact] = useState<PrivateProfileContact | null>(null);
+  const [profileForm, setProfileForm] = useState<ProfileForm>(defaultProfileForm);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
+  const copy = (english: string, myanmar: string) => (language === "MM" ? myanmar : english);
+
+  function fillProfileForm(nextProfile: PlayerProfile | null, nextPrivate: PrivateProfileContact | null, fallbackUser: User | null) {
+    setProfileForm({
+      display_name: nextProfile?.display_name ?? fallbackUser?.email?.split("@")[0] ?? "",
+      photo_url: nextProfile?.photo_url ?? "",
+      area: nextProfile?.area ?? "Thingangyun",
+      preferred_position: nextProfile?.preferred_position ?? "Universal",
+      skill_level: nextProfile?.skill_level ?? "Intermediate",
+      availability: nextProfile?.availability ?? "",
+      profile_role: nextProfile?.profile_role ?? "player",
+      contact_number: nextPrivate?.contact_number ?? "",
+      emergency_contact_name: nextPrivate?.emergency_contact_name ?? "",
+      emergency_contact_phone: nextPrivate?.emergency_contact_phone ?? "",
+    });
+  }
+
+  async function loadProfile(currentUser: User | null, openIncomplete = false) {
+    if (!currentUser) {
+      setProfile(null);
+      setPrivateContact(null);
+      setProfileLoaded(true);
+      fillProfileForm(null, null, null);
+      return;
+    }
+
+    setProfileLoaded(false);
+
+    const [{ data: profileData }, { data: privateData }] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id,display_name,photo_url,area,preferred_position,skill_level,availability,profile_role,onboarded_at")
+        .eq("id", currentUser.id)
+        .maybeSingle(),
+      supabase
+        .from("profile_private_contacts")
+        .select("user_id,contact_number,emergency_contact_name,emergency_contact_phone")
+        .eq("user_id", currentUser.id)
+        .maybeSingle(),
+    ]);
+
+    const nextProfile = profileData as PlayerProfile | null;
+    const nextPrivate = privateData as PrivateProfileContact | null;
+
+    setProfile(nextProfile);
+    setPrivateContact(nextPrivate);
+    fillProfileForm(nextProfile, nextPrivate, currentUser);
+    setProfileLoaded(true);
+
+    if (openIncomplete && (!nextProfile || !nextProfile.onboarded_at)) {
+      setProfileOpen(true);
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
     setMatchesLoading(true);
 
     supabase.auth.getUser().then(({ data }) => {
-      if (mounted) setUser(data.user);
+      if (!mounted) return;
+      setUser(data.user);
+      loadProfile(data.user, false);
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted) setUser(session?.user ?? null);
+      if (!mounted) return;
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      loadProfile(nextUser, Boolean(nextUser));
     });
 
     async function loadMatches() {
@@ -403,8 +529,67 @@ export default function Home() {
     setAuthPassword("");
   }
 
+  async function submitProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user) {
+      openAuth("signin");
+      return;
+    }
+
+    const trimmedName = profileForm.display_name.trim();
+    if (trimmedName.length < 2) {
+      setProfileError(copy("Name must be at least 2 characters.", "အမည်သည် အနည်းဆုံး စာလုံး ၂ လုံးရှိရပါမည်။"));
+      return;
+    }
+
+    setProfileBusy(true);
+    setProfileError("");
+
+    const publicPayload = {
+      id: user.id,
+      display_name: trimmedName,
+      photo_url: profileForm.photo_url.trim() || null,
+      area: profileForm.area,
+      preferred_position: profileForm.preferred_position,
+      skill_level: profileForm.skill_level,
+      availability: profileForm.availability.trim() || null,
+      profile_role: profileForm.profile_role,
+      onboarded_at: new Date().toISOString(),
+    };
+
+    const privatePayload = {
+      user_id: user.id,
+      contact_number: profileForm.contact_number.trim() || null,
+      emergency_contact_name: profileForm.emergency_contact_name.trim() || null,
+      emergency_contact_phone: profileForm.emergency_contact_phone.trim() || null,
+    };
+
+    const { error: profileSaveError } = await supabase
+      .from("profiles")
+      .upsert(publicPayload, { onConflict: "id" });
+
+    const { error: privateSaveError } = await supabase
+      .from("profile_private_contacts")
+      .upsert(privatePayload, { onConflict: "user_id" });
+
+    setProfileBusy(false);
+
+    if (profileSaveError || privateSaveError) {
+      setProfileError(profileSaveError?.message ?? privateSaveError?.message ?? copy("Could not save profile.", "ကိုယ်ရေးအချက်အလက် မသိမ်းနိုင်ပါ။"));
+      return;
+    }
+
+    await loadProfile(user, false);
+    setProfileOpen(false);
+    notify(copy("Profile saved", "ကိုယ်ရေးအချက်အလက် သိမ်းပြီးပါပြီ"));
+  }
+
   async function signOut() {
     await supabase.auth.signOut();
+    setProfile(null);
+    setPrivateContact(null);
+    setProfileLoaded(false);
+    setProfileOpen(false);
     setActiveTab("explore");
     notify(language === "MM" ? "အကောင့်ထွက်ပြီးပါပြီ" : "Signed out");
   }
@@ -723,9 +908,40 @@ export default function Home() {
 
       {activeTab === "profile" && (
         <section className="standalone-view profile-view">
-          <div className="profile-hero"><div className="profile-avatar">{user?.email?.slice(0, 1).toUpperCase() ?? "P"}</div><div><span>{language === "MM" ? "SUPABASE အကောင့် ✓" : "SUPABASE ACCOUNT ✓"}</span><h1>{user?.email?.split("@")[0].toUpperCase() ?? "PLAYER"}</h1><p>{user?.email}</p></div><button onClick={signOut}>{language === "MM" ? "အကောင့်ထွက်မည်" : "SIGN OUT"}</button></div>
-          <div className="profile-stats"><div><b>46</b><span>{t("MATCHES")}</span></div><div><b>4.9</b><span>{t("FAIR PLAY")}</span></div><div><b>96%</b><span>{t("ATTENDANCE")}</span></div><div><b>12</b><span>{t("MVP VOTES")}</span></div></div>
-          <div className="profile-panels"><div><span>{t("AVAILABILITY")}</span><h3>{t("Ready to play")}</h3><p>{t("Weekdays after 6 PM · Weekends")}</p><button onClick={() => notify(language === "MM" ? "အားလပ်ချိန် ပြင်ဆင်ပြီးပါပြီ" : "Availability updated")}>{t("UPDATE")}</button></div><div><span>{t("TEAM")}</span><h3>{t("FALCON NINE FC")}</h3><p>{t("Captain · 8 active players")}</p><button onClick={() => setActiveTab("teams")}>{t("VIEW TEAM")}</button></div></div>
+          <div className="profile-hero">
+            <div className="profile-avatar">
+              {profile?.photo_url ? <img src={profile.photo_url} alt={profile.display_name} /> : (profile?.display_name?.slice(0, 1).toUpperCase() ?? user?.email?.slice(0, 1).toUpperCase() ?? "P")}
+            </div>
+            <div>
+              <span>{profileLoaded && profile?.onboarded_at ? copy("VERIFIED PLAYER PROFILE", "အတည်ပြုထားသော ကစားသမားအချက်အလက်") : copy("PROFILE SETUP NEEDED", "ကိုယ်ရေးအချက်အလက် ဖြည့်ရန်လိုအပ်သည်")}</span>
+              <h1>{profile?.display_name ?? user?.email?.split("@")[0] ?? "Player"}</h1>
+              <p>{user?.email}</p>
+            </div>
+            <div className="profile-hero-actions">
+              <button onClick={() => setProfileOpen(true)}>{copy("EDIT PROFILE", "ကိုယ်ရေးအချက်အလက် ပြင်မည်")}</button>
+              <button onClick={signOut}>{copy("SIGN OUT", "အကောင့်ထွက်မည်")}</button>
+            </div>
+          </div>
+          <div className="profile-stats">
+            <div><b>{profile?.profile_role === "captain" ? "C" : profile?.profile_role === "both" ? "P+C" : "P"}</b><span>{copy("ROLE", "အခန်းကဏ္ဍ")}</span></div>
+            <div><b>{profile?.area ?? "—"}</b><span>{copy("TOWNSHIP", "မြို့နယ်")}</span></div>
+            <div><b>{profile?.preferred_position ?? "—"}</b><span>{copy("POSITION", "နေရာ")}</span></div>
+            <div><b>{profile?.skill_level ?? "—"}</b><span>{copy("SKILL", "အဆင့်")}</span></div>
+          </div>
+          <div className="profile-panels">
+            <div>
+              <span>{t("AVAILABILITY")}</span>
+              <h3>{profile?.availability || copy("Not set yet", "မသတ်မှတ်ရသေးပါ")}</h3>
+              <p>{copy("Shown to captains when you request to join a match.", "ပွဲဝင်ခွင့်တောင်းသည့်အခါ အသင်းခေါင်းဆောင်များ မြင်နိုင်သည်။")}</p>
+              <button onClick={() => setProfileOpen(true)}>{t("UPDATE")}</button>
+            </div>
+            <div>
+              <span>{copy("PRIVATE CONTACT", "ကိုယ်ပိုင်ဆက်သွယ်ရန်")}</span>
+              <h3>{privateContact?.contact_number || copy("Hidden until you add it", "ထည့်သွင်းပြီးမှသာ သိမ်းထားမည်")}</h3>
+              <p>{copy("Emergency/contact information is stored separately and shown only to you in this MVP slice.", "အရေးပေါ်/ဆက်သွယ်ရန်အချက်အလက်များကို သီးခြားသိမ်းထားပြီး ဤအဆင့်တွင် သင်တစ်ဦးတည်းသာမြင်နိုင်သည်။")}</p>
+              <button onClick={() => setProfileOpen(true)}>{copy("MANAGE PRIVATE INFO", "ကိုယ်ပိုင်အချက်အလက် စီမံမည်")}</button>
+            </div>
+          </div>
         </section>
       )}
 
@@ -760,6 +976,34 @@ export default function Home() {
               {authMode === "signin" ? (language === "MM" ? "အကောင့်မရှိသေးပါက အသစ်ဖန်တီးပါ" : "New here? Create an account") : (language === "MM" ? "အကောင့်ရှိပြီးသားလား? အကောင့်ဝင်ပါ" : "Already have an account? Sign in")}
             </button>
             <small className="auth-provider">{language === "MM" ? "Supabase Auth ဖြင့် လုံခြုံစွာအသုံးပြုထားသည်" : "Secured with Supabase Auth"}</small>
+          </section>
+        </div>
+      )}
+
+      {profileOpen && user && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => profile?.onboarded_at && setProfileOpen(false)}>
+          <section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title" onMouseDown={(event) => event.stopPropagation()}>
+            {profile?.onboarded_at && <button className="modal-close" onClick={() => setProfileOpen(false)} aria-label={copy("Close profile form", "ကိုယ်ရေးအချက်အလက်ပုံစံ ပိတ်ရန်")}>×</button>}
+            <span className="section-kicker">{copy("PLAYER SETUP", "ကစားသမားအချက်အလက်")}</span>
+            <h2 id="profile-title">{profile?.onboarded_at ? copy("EDIT PROFILE", "ကိုယ်ရေးအချက်အလက် ပြင်မည်") : copy("COMPLETE YOUR PROFILE", "ကိုယ်ရေးအချက်အလက် ဖြည့်ပါ")}</h2>
+            <p>{copy("This helps captains match you with the right games. Private contact details stay owner-only for now.", "သင့်အတွက် ကိုက်ညီသည့်ပွဲများ ချိတ်ဆက်နိုင်ရန် အသုံးပြုမည်။ ကိုယ်ပိုင်ဆက်သွယ်ရန်အချက်အလက်များကို ယခုအဆင့်တွင် သင်တစ်ဦးတည်းသာ မြင်နိုင်သည်။")}</p>
+            <form className="profile-form" onSubmit={submitProfile}>
+              <label className="wide">{copy("PLAYER NAME", "ကစားသမားအမည်")}<input required minLength={2} value={profileForm.display_name} onChange={(event) => setProfileForm((current) => ({ ...current, display_name: event.target.value }))} placeholder={copy("Ko Kyaw Gyi", "ကိုကျော်ကြီး")} /></label>
+              <label className="wide">{copy("PHOTO URL", "ဓာတ်ပုံ URL")}<input value={profileForm.photo_url} onChange={(event) => setProfileForm((current) => ({ ...current, photo_url: event.target.value }))} placeholder="https://..." /></label>
+              <label>{copy("ROLE", "အခန်းကဏ္ဍ")}<select value={profileForm.profile_role} onChange={(event) => setProfileForm((current) => ({ ...current, profile_role: event.target.value as ProfileRole }))}>{roleOptions.map((role) => <option value={role} key={role}>{role === "player" ? copy("Player", "ကစားသမား") : role === "captain" ? copy("Captain", "အသင်းခေါင်းဆောင်") : copy("Player + Captain", "ကစားသမား + အသင်းခေါင်းဆောင်")}</option>)}</select></label>
+              <label>{copy("TOWNSHIP", "မြို့နယ်")}<select value={profileForm.area} onChange={(event) => setProfileForm((current) => ({ ...current, area: event.target.value }))}>{townshipOptions.map((township) => <option value={township} key={township}>{t(township)}</option>)}</select></label>
+              <label>{copy("POSITION", "ကစားသည့်နေရာ")}<select value={profileForm.preferred_position} onChange={(event) => setProfileForm((current) => ({ ...current, preferred_position: event.target.value as PreferredPosition }))}>{positionOptions.map((position) => <option value={position} key={position}>{t(position)}</option>)}</select></label>
+              <label>{copy("SKILL LEVEL", "ကစားအဆင့်")}<select value={profileForm.skill_level} onChange={(event) => setProfileForm((current) => ({ ...current, skill_level: event.target.value as SkillLevel }))}>{skillOptions.map((skill) => <option value={skill} key={skill}>{t(skill)}</option>)}</select></label>
+              <label className="wide">{copy("AVAILABILITY", "အားလပ်ချိန်")}<input value={profileForm.availability} onChange={(event) => setProfileForm((current) => ({ ...current, availability: event.target.value }))} placeholder={copy("Weekdays after 6 PM · Weekends", "ရုံးဖွင့်ရက် ညနေ ၆ နာရီနောက်ပိုင်း · ပိတ်ရက်များ")} /></label>
+              <div className="private-fields wide">
+                <span>{copy("PRIVATE CONTACT", "ကိုယ်ပိုင်ဆက်သွယ်ရန်")}</span>
+                <label>{copy("PHONE / CONTACT", "ဖုန်း / ဆက်သွယ်ရန်")}<input value={profileForm.contact_number} onChange={(event) => setProfileForm((current) => ({ ...current, contact_number: event.target.value }))} placeholder="+95..." /></label>
+                <label>{copy("EMERGENCY NAME", "အရေးပေါ်ဆက်သွယ်ရန် အမည်")}<input value={profileForm.emergency_contact_name} onChange={(event) => setProfileForm((current) => ({ ...current, emergency_contact_name: event.target.value }))} /></label>
+                <label>{copy("EMERGENCY PHONE", "အရေးပေါ်ဖုန်း")}<input value={profileForm.emergency_contact_phone} onChange={(event) => setProfileForm((current) => ({ ...current, emergency_contact_phone: event.target.value }))} /></label>
+              </div>
+              {profileError && <div className="auth-error wide" role="alert">{profileError}</div>}
+              <button type="submit" disabled={profileBusy}>{profileBusy ? copy("SAVING...", "သိမ်းနေသည်...") : copy("SAVE PROFILE →", "ကိုယ်ရေးအချက်အလက် သိမ်းမည် →")}</button>
+            </form>
           </section>
         </div>
       )}
