@@ -471,10 +471,10 @@ export default function Home() {
   return (
     <main className="app-shell" lang={language === "MM" ? "my" : "en"}>
       <header className="topbar">
-        <button className="brand" onClick={() => navigate("explore")} aria-label={language === "MM" ? "ပွဲကစားမယ် ပင်မစာမျက်နှာ" : "Pwal Kya Mal home"}>
-          <span className="brand-mark">PK</span>
+        <button className="brand" onClick={() => navigate("explore")} aria-label={language === "MM" ? "ကိုကျော်ကြီး ပင်မစာမျက်နှာ" : "Ko Kyaw Gyi home"}>
+          <span className="brand-mark">KG</span>
           <span>
-            <b>PWAL KYA MAL</b>
+            <b>{language === "MM" ? "ကိုကျော်ကြီး" : "KO KYAW GYI"}</b>
             <small>{language === "MM" ? "မြန်မာ ဖူဆယ်" : "MYANMAR FUTSAL"}</small>
           </span>
         </button>
@@ -727,7 +727,7 @@ export default function Home() {
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setAuthOpen(false)}>
           <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onMouseDown={(event) => event.stopPropagation()}>
             <button className="modal-close" onClick={() => setAuthOpen(false)} aria-label={language === "MM" ? "အကောင့်ပုံစံပိတ်ရန်" : "Close account form"}>×</button>
-            <span className="section-kicker">{language === "MM" ? "PWAL KYA MAL အကောင့်" : "PWAL KYA MAL ACCOUNT"}</span>
+            <span className="section-kicker">{language === "MM" ? "ကိုကျော်ကြီး အကောင့်" : "KO KYAW GYI ACCOUNT"}</span>
             <h2 id="auth-title">{authMode === "signin" ? (language === "MM" ? "ပြန်လည်ကြိုဆိုပါသည်" : "WELCOME BACK") : (language === "MM" ? "အကောင့်ဖန်တီးပါ" : "CREATE ACCOUNT")}</h2>
             <p>{language === "MM" ? "ပွဲဖန်တီးရန်၊ အသင်းဝင်ရန်နှင့် သင့်ပွဲများကို စီမံရန် အကောင့်ဝင်ပါ။" : "Sign in to create matches, join teams, and manage your games."}</p>
             <form onSubmit={submitAuth}>
