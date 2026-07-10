@@ -1,6 +1,8 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import type { User } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/client";
 
 type Venue = {
   id: string;
@@ -57,6 +59,7 @@ const myanmarCopy: Record<string, string> = {
   "8,000 MMK": "၈,၀၀၀ ကျပ်",
   "7,000 MMK": "၇,၀၀၀ ကျပ်",
   "35,000 MMK / team": "တစ်သင်း ၃၅,၀၀၀ ကျပ်",
+  "Contact organizer": "စီစဉ်သူကို ဆက်သွယ်ပါ",
   "5v5 · 90 min": "၅ ဦးစီ · မိနစ် ၉၀",
   "5v5 · 60 min": "၅ ဦးစီ · မိနစ် ၆၀",
   "Ko Min Thant": "ကိုမင်းသန့်",
@@ -251,6 +254,7 @@ function mapUrl(venue: Venue) {
 }
 
 export default function Home() {
+  const supabase = useMemo(() => createClient(), []);
   const [matches, setMatches] = useState(starterMatches);
   const [selectedVenueId, setSelectedVenueId] = useState("thuwunna");
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
@@ -261,7 +265,82 @@ export default function Home() {
   const [createOpen, setCreateOpen] = useState(false);
   const [language, setLanguage] = useState<"EN" | "MM">("EN");
   const [toast, setToast] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
+
+  useEffect(() => {
+    let mounted = true;
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (mounted) setUser(data.user);
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) setUser(session?.user ?? null);
+    });
+
+    async function loadMatches() {
+      const { data, error } = await supabase
+        .from("matches")
+        .select("id,status,venue,starts_at,area,format,level,home_team:teams!matches_home_team_id_fkey(name)")
+        .in("status", ["open", "scheduled"])
+        .order("starts_at", { ascending: true })
+        .limit(12);
+
+      if (!mounted || error || !data?.length) return;
+
+      const remoteMatches: Match[] = data.map((row, index) => {
+        const teamValue = row.home_team as unknown;
+        const team = Array.isArray(teamValue)
+          ? (teamValue[0] as { name?: string } | undefined)
+          : (teamValue as { name?: string } | null);
+        const startsAt = new Date(String(row.starts_at));
+        const date = new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          timeZone: "Asia/Yangon",
+        }).format(startsAt);
+        const time = new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
+          hour: "numeric",
+          minute: "2-digit",
+          timeZone: "Asia/Yangon",
+        }).format(startsAt);
+        const normalizedArea = row.area === "Hlaing" || row.area === "Sanchaung" || row.area === "Thingangyun" ? row.area : "Thingangyun";
+        const venueId = normalizedArea === "Hlaing" ? "hlaing" : normalizedArea === "Sanchaung" ? "sanchaung" : "thuwunna";
+        const teamName = team?.name ?? (language === "MM" ? "ဒေသခံအသင်း" : "Local team");
+
+        return {
+          id: String(row.id),
+          venueId,
+          area: normalizedArea,
+          date,
+          time,
+          title: language === "MM" ? `${teamName} ပြိုင်ဘက်ဖိတ်ခေါ်ပွဲ` : `${teamName} Open Challenge`,
+          need: "Opponent needed",
+          level: row.level === "Competitive" ? "Competitive" : "Intermediate",
+          fee: "Contact organizer",
+          format: row.format === "5v5" ? "5v5 · 90 min" : `${row.format} · 90 min`,
+          organizer: teamName,
+          accent: index % 3 === 0 ? "lime" : index % 3 === 1 ? "orange" : "blue",
+        };
+      });
+
+      setMatches(remoteMatches);
+    }
+
+    loadMatches();
+    return () => {
+      mounted = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [language, supabase]);
 
   const selectedVenue = venues.find((venue) => venue.id === selectedVenueId) ?? venues[0];
   const filteredMatches = useMemo(
@@ -279,7 +358,57 @@ export default function Home() {
     window.setTimeout(() => setToast(""), 2600);
   }
 
+  function openAuth(mode: "signin" | "signup" = "signin") {
+    setAuthMode(mode);
+    setAuthError("");
+    setAuthOpen(true);
+  }
+
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError("");
+
+    const result = authMode === "signin"
+      ? await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword })
+      : await supabase.auth.signUp({ email: authEmail, password: authPassword });
+
+    setAuthBusy(false);
+    if (result.error) {
+      setAuthError(result.error.message);
+      return;
+    }
+
+    if (authMode === "signup" && !result.data.session) {
+      notify(language === "MM" ? "အီးမေးလ်ရှိ အတည်ပြုလင့်ခ်ကို နှိပ်ပါ" : "Check your email to confirm your account");
+    } else {
+      notify(language === "MM" ? "အကောင့်ဝင်ပြီးပါပြီ" : "You're signed in");
+    }
+    setAuthOpen(false);
+    setAuthPassword("");
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+    setActiveTab("explore");
+    notify(language === "MM" ? "အကောင့်ထွက်ပြီးပါပြီ" : "Signed out");
+  }
+
+  function openCreate() {
+    if (!user) {
+      openAuth("signin");
+      notify(language === "MM" ? "ပွဲဖန်တီးရန် အကောင့်ဝင်ပါ" : "Sign in to create a match");
+      return;
+    }
+    setCreateOpen(true);
+  }
+
   function requestSpot(match: Match) {
+    if (!user) {
+      openAuth("signin");
+      notify(language === "MM" ? "ပါဝင်ခွင့်တောင်းရန် အကောင့်ဝင်ပါ" : "Sign in to request a spot");
+      return;
+    }
     if (!joined.includes(match.id)) {
       setJoined((current) => [...current, match.id]);
       notify(language === "MM" ? `${t(match.organizer)} ထံ တောင်းဆိုချက်ပို့ပြီးပါပြီ` : `Request sent to ${match.organizer}`);
@@ -322,7 +451,11 @@ export default function Home() {
 
   function navigate(tab: string) {
     if (tab === "create") {
-      setCreateOpen(true);
+      openCreate();
+      return;
+    }
+    if (!user && ["matches", "teams", "profile"].includes(tab)) {
+      openAuth("signin");
       return;
     }
     setActiveTab(tab);
@@ -354,7 +487,7 @@ export default function Home() {
           <button className="notification" onClick={() => notify(language === "MM" ? "အသိပေးချက်အားလုံး ဖတ်ပြီးပါပြီ" : "You're all caught up")} aria-label={language === "MM" ? "အသိပေးချက်များ" : "Notifications"}>
             <span>3</span>⌁
           </button>
-          <button className="avatar" onClick={() => navigate("profile")} aria-label={language === "MM" ? "ကိုယ်ရေးအကျဉ်းဖွင့်ရန်" : "Open profile"}>MT</button>
+          <button className="avatar" onClick={() => navigate("profile")} aria-label={language === "MM" ? "ကိုယ်ရေးအကျဉ်းဖွင့်ရန်" : "Open profile"}>{user?.email?.slice(0, 1).toUpperCase() ?? "→"}</button>
         </div>
       </header>
 
@@ -372,7 +505,7 @@ export default function Home() {
                 <button className="primary-cta" onClick={() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth" })}>
                   {t("FIND A MATCH")} <span>→</span>
                 </button>
-                <button className="secondary-cta" onClick={() => setCreateOpen(true)}>+ {t("CREATE MATCH")}</button>
+                <button className="secondary-cta" onClick={openCreate}>+ {t("CREATE MATCH")}</button>
               </div>
               <div className="trust-row">
                 <div><b>24</b><span>{t("games this week")}</span></div>
@@ -570,7 +703,7 @@ export default function Home() {
 
       {activeTab === "profile" && (
         <section className="standalone-view profile-view">
-          <div className="profile-hero"><div className="profile-avatar">MT</div><div><span>{t("VERIFIED PLAYER")} ✓</span><h1>{language === "MM" ? "မင်းသန့်" : "MIN THANT"}</h1><p>{t("Pivot / Winger · Intermediate · Hlaing")}</p></div><button onClick={() => notify(language === "MM" ? "ကိုယ်ရေးအချက်အလက် ပြင်ဆင်နိုင်ပါပြီ" : "Profile editing is ready")}>{t("EDIT PROFILE")}</button></div>
+          <div className="profile-hero"><div className="profile-avatar">{user?.email?.slice(0, 1).toUpperCase() ?? "P"}</div><div><span>{language === "MM" ? "SUPABASE အကောင့် ✓" : "SUPABASE ACCOUNT ✓"}</span><h1>{user?.email?.split("@")[0].toUpperCase() ?? "PLAYER"}</h1><p>{user?.email}</p></div><button onClick={signOut}>{language === "MM" ? "အကောင့်ထွက်မည်" : "SIGN OUT"}</button></div>
           <div className="profile-stats"><div><b>46</b><span>{t("MATCHES")}</span></div><div><b>4.9</b><span>{t("FAIR PLAY")}</span></div><div><b>96%</b><span>{t("ATTENDANCE")}</span></div><div><b>12</b><span>{t("MVP VOTES")}</span></div></div>
           <div className="profile-panels"><div><span>{t("AVAILABILITY")}</span><h3>{t("Ready to play")}</h3><p>{t("Weekdays after 6 PM · Weekends")}</p><button onClick={() => notify(language === "MM" ? "အားလပ်ချိန် ပြင်ဆင်ပြီးပါပြီ" : "Availability updated")}>{t("UPDATE")}</button></div><div><span>{t("TEAM")}</span><h3>{t("FALCON NINE FC")}</h3><p>{t("Captain · 8 active players")}</p><button onClick={() => setActiveTab("teams")}>{t("VIEW TEAM")}</button></div></div>
         </section>
@@ -583,6 +716,33 @@ export default function Home() {
           </button>
         ))}
       </nav>
+
+      {authOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setAuthOpen(false)}>
+          <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onMouseDown={(event) => event.stopPropagation()}>
+            <button className="modal-close" onClick={() => setAuthOpen(false)} aria-label={language === "MM" ? "အကောင့်ပုံစံပိတ်ရန်" : "Close account form"}>×</button>
+            <span className="section-kicker">{language === "MM" ? "PWAL KYA MAL အကောင့်" : "PWAL KYA MAL ACCOUNT"}</span>
+            <h2 id="auth-title">{authMode === "signin" ? (language === "MM" ? "ပြန်လည်ကြိုဆိုပါသည်" : "WELCOME BACK") : (language === "MM" ? "အကောင့်ဖန်တီးပါ" : "CREATE ACCOUNT")}</h2>
+            <p>{language === "MM" ? "ပွဲဖန်တီးရန်၊ အသင်းဝင်ရန်နှင့် သင့်ပွဲများကို စီမံရန် အကောင့်ဝင်ပါ။" : "Sign in to create matches, join teams, and manage your games."}</p>
+            <form onSubmit={submitAuth}>
+              <label>
+                {language === "MM" ? "အီးမေးလ်" : "EMAIL"}
+                <input type="email" required autoComplete="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" />
+              </label>
+              <label>
+                {language === "MM" ? "စကားဝှက်" : "PASSWORD"}
+                <input type="password" required minLength={8} autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder="••••••••" />
+              </label>
+              {authError && <div className="auth-error" role="alert">{authError}</div>}
+              <button type="submit" disabled={authBusy}>{authBusy ? (language === "MM" ? "ခဏစောင့်ပါ..." : "PLEASE WAIT...") : authMode === "signin" ? (language === "MM" ? "အကောင့်ဝင်မည် →" : "SIGN IN →") : (language === "MM" ? "အကောင့်ဖန်တီးမည် →" : "CREATE ACCOUNT →")}</button>
+            </form>
+            <button className="auth-switch" onClick={() => { setAuthMode(authMode === "signin" ? "signup" : "signin"); setAuthError(""); }}>
+              {authMode === "signin" ? (language === "MM" ? "အကောင့်မရှိသေးပါက အသစ်ဖန်တီးပါ" : "New here? Create an account") : (language === "MM" ? "အကောင့်ရှိပြီးသားလား? အကောင့်ဝင်ပါ" : "Already have an account? Sign in")}
+            </button>
+            <small className="auth-provider">{language === "MM" ? "Supabase Auth ဖြင့် လုံခြုံစွာအသုံးပြုထားသည်" : "Secured with Supabase Auth"}</small>
+          </section>
+        </div>
+      )}
 
       {createOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setCreateOpen(false)}>
