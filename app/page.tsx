@@ -21,7 +21,7 @@ type Match = {
   time: string;
   title: string;
   need: string;
-  level: "Beginner" | "Intermediate" | "Competitive";
+  level: string;
   fee: string;
   format: string;
   organizer: string;
@@ -131,6 +131,27 @@ type TeamForm = {
   looking_for_players: boolean;
 };
 
+type MatchForm = {
+  home_team_id: string;
+  title: string;
+  location_id: string;
+  region: string;
+  district: string;
+  area: string;
+  venue: string;
+  date: string;
+  time: string;
+  format: "5v5" | "6v6" | "7v7";
+  level: "Casual" | "Balanced" | "Competitive";
+  open_player_slots: number;
+  open_team_slots: number;
+  cost_amount: number;
+  cost_unit: "per_player" | "per_team" | "free";
+  duration_minutes: number;
+  court_type: "indoor" | "outdoor";
+  notes: string;
+};
+
 const defaultProfileForm: ProfileForm = {
   display_name: "",
   photo_url: "",
@@ -156,6 +177,29 @@ const defaultTeamForm: TeamForm = {
   skill_level: "Intermediate",
   looking_for_players: false,
 };
+
+function createEmptyMatchForm(): MatchForm {
+  return {
+    home_team_id: "",
+    title: "",
+    location_id: "",
+    region: "Yangon",
+    district: "Yangon (East)",
+    area: "Thingangyun",
+    venue: "",
+    date: new Date().toISOString().slice(0, 10),
+    time: "19:00",
+    format: "5v5",
+    level: "Balanced",
+    open_player_slots: 2,
+    open_team_slots: 0,
+    cost_amount: 0,
+    cost_unit: "per_player",
+    duration_minutes: 90,
+    court_type: "indoor",
+    notes: "",
+  };
+}
 
 const positionOptions: PreferredPosition[] = ["Universal", "Goalkeeper", "Defender", "Winger", "Pivot"];
 const skillOptions: SkillLevel[] = ["Beginner", "Intermediate", "Competitive"];
@@ -497,6 +541,9 @@ export default function Home() {
   const [level, setLevel] = useState("All levels");
   const [joined, setJoined] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [matchForm, setMatchForm] = useState<MatchForm>(createEmptyMatchForm);
+  const [matchBusy, setMatchBusy] = useState(false);
+  const [matchError, setMatchError] = useState("");
   const [language, setLanguage] = useState<"EN" | "MM">("EN");
   const [toast, setToast] = useState("");
   const [user, setUser] = useState<User | null>(null);
@@ -645,7 +692,7 @@ export default function Home() {
     async function loadMatches() {
       const { data, error } = await supabase
         .from("matches")
-        .select("id,status,venue,starts_at,area,format,level,home_team:teams!matches_home_team_id_fkey(name)")
+        .select("id,status,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name)")
         .in("status", ["open", "scheduled"])
         .order("starts_at", { ascending: true })
         .limit(12);
@@ -678,6 +725,19 @@ export default function Home() {
         const normalizedArea = row.area === "Hlaing" || row.area === "Sanchaung" || row.area === "Thingangyun" ? row.area : "Thingangyun";
         const venueId = normalizedArea === "Hlaing" ? "hlaing" : normalizedArea === "Sanchaung" ? "sanchaung" : "thuwunna";
         const teamName = team?.name ?? (language === "MM" ? "ဒေသခံအသင်း" : "Local team");
+        const playerSlots = Number(row.open_player_slots ?? 0);
+        const teamSlots = Number(row.open_team_slots ?? 0);
+        const need = [
+          playerSlots > 0 ? `${playerSlots} ${playerSlots === 1 ? "player" : "players"} needed` : "",
+          teamSlots > 0 ? `${teamSlots} ${teamSlots === 1 ? "team" : "teams"} needed` : "",
+        ].filter(Boolean).join(" · ") || "Opponent needed";
+        const costAmount = Number(row.cost_amount ?? 0);
+        const costUnit = row.cost_unit === "per_team" ? "team" : "player";
+        const fee = row.cost_unit === "free" || costAmount === 0
+          ? "Free"
+          : `${new Intl.NumberFormat("en-US").format(costAmount)} MMK / ${costUnit}`;
+        const duration = Number(row.duration_minutes ?? 90);
+        const court = row.court_type === "outdoor" ? "Outdoor" : "Indoor";
 
         return {
           id: String(row.id),
@@ -685,11 +745,11 @@ export default function Home() {
           area: normalizedArea,
           date,
           time,
-          title: language === "MM" ? `${teamName} ပြိုင်ဘက်ဖိတ်ခေါ်ပွဲ` : `${teamName} Open Challenge`,
-          need: "Opponent needed",
-          level: row.level === "Competitive" ? "Competitive" : "Intermediate",
-          fee: "Contact organizer",
-          format: row.format === "5v5" ? "5v5 · 90 min" : `${row.format} · 90 min`,
+          title: String(row.title ?? (language === "MM" ? `${teamName} ပြိုင်ဘက်ဖိတ်ခေါ်ပွဲ` : `${teamName} Open Challenge`)),
+          need,
+          level: String(row.level ?? "Balanced"),
+          fee,
+          format: `${row.format} · ${duration} min · ${court}`,
           organizer: teamName,
           accent: index % 3 === 0 ? "lime" : index % 3 === 1 ? "orange" : "blue",
         };
@@ -757,6 +817,18 @@ export default function Home() {
   const teamTownshipOptions = useMemo(
     () => locations.filter((location) => location.region === teamForm.region && location.district === teamForm.district),
     [locations, teamForm.region, teamForm.district],
+  );
+  const managedTeams = useMemo(
+    () => teams.filter((team) => teamMemberships[team.id] === "captain" || teamMemberships[team.id] === "co_captain"),
+    [teams, teamMemberships],
+  );
+  const matchDistrictOptions = useMemo(
+    () => Array.from(new Set(locations.filter((location) => location.region === matchForm.region).map((location) => location.district))),
+    [locations, matchForm.region],
+  );
+  const matchTownshipOptions = useMemo(
+    () => locations.filter((location) => location.region === matchForm.region && location.district === matchForm.district),
+    [locations, matchForm.region, matchForm.district],
   );
   const teamLogoRenderSize = teamLogoDimensions
     ? getTeamLogoRenderSize(teamLogoDimensions, teamLogoCrop.zoom)
@@ -1568,6 +1640,26 @@ export default function Home() {
       notify(language === "MM" ? "ပွဲဖန်တီးရန် အကောင့်ဝင်ပါ" : "Sign in to create a match");
       return;
     }
+    if (!managedTeams.length) {
+      setActiveTab("teams");
+      notify(copy("Create a team first, then publish a match as its captain.", "အသင်းတစ်သင်း အရင်ဖန်တီးပြီး ကပ္ပတိန်အဖြစ် ပွဲတင်ပါ။"));
+      return;
+    }
+
+    const preferredLocation = locations.find((location) => location.id === profile?.location_id)
+      ?? locations.find((location) => location.id === managedTeams[0].location_id)
+      ?? locations.find((location) => location.region === "Yangon" && location.township === "Thingangyun")
+      ?? locations[0];
+
+    setMatchError("");
+    setMatchForm({
+      ...createEmptyMatchForm(),
+      home_team_id: managedTeams[0].id,
+      location_id: preferredLocation?.id ?? "",
+      region: preferredLocation?.region ?? "Yangon",
+      district: preferredLocation?.district ?? "Yangon (East)",
+      area: preferredLocation?.township ?? "Thingangyun",
+    });
     setCreateOpen(true);
   }
 
@@ -1583,30 +1675,87 @@ export default function Home() {
     }
   }
 
-  function createMatch(event: FormEvent<HTMLFormElement>) {
+  async function createMatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const venueId = String(data.get("venue"));
-    const venue = venues.find((item) => item.id === venueId) ?? venues[0];
+    if (!user || !managedTeams.some((team) => team.id === matchForm.home_team_id)) {
+      setMatchError(copy("Choose a team you manage before publishing.", "သင်စီမံခန့်ခွဲသည့် အသင်းကို ရွေးပါ။"));
+      return;
+    }
+    if (!matchForm.location_id || !matchForm.venue.trim()) {
+      setMatchError(copy("Choose the match location and enter the venue name.", "ပွဲတည်နေရာ ရွေးပြီး ကွင်းအမည် ထည့်ပါ။"));
+      return;
+    }
+
+    const startsAt = new Date(`${matchForm.date}T${matchForm.time}:00+06:30`);
+    if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now() + 10 * 60 * 1000) {
+      setMatchError(copy("Choose a start time at least 10 minutes from now.", "အနည်းဆုံး ၁၀ မိနစ်အကြာ စတင်ချိန်ကို ရွေးပါ။"));
+      return;
+    }
+    if (matchForm.open_player_slots === 0 && matchForm.open_team_slots === 0) {
+      setMatchError(copy("Open at least one player or team slot.", "ကစားသမား သို့မဟုတ် အသင်းနေရာ အနည်းဆုံးတစ်နေရာ ဖွင့်ပါ။"));
+      return;
+    }
+
+    setMatchBusy(true);
+    setMatchError("");
+    const { data: matchId, error } = await supabase.rpc("rpc_create_match_v2", {
+      p_home_team_id: matchForm.home_team_id,
+      p_title: matchForm.title.trim(),
+      p_venue: matchForm.venue.trim(),
+      p_location_id: matchForm.location_id,
+      p_starts_at: startsAt.toISOString(),
+      p_format: matchForm.format,
+      p_level: matchForm.level,
+      p_open_player_slots: matchForm.open_player_slots,
+      p_open_team_slots: matchForm.open_team_slots,
+      p_cost_amount: matchForm.cost_unit === "free" ? 0 : matchForm.cost_amount,
+      p_cost_unit: matchForm.cost_unit,
+      p_duration_minutes: matchForm.duration_minutes,
+      p_court_type: matchForm.court_type,
+      p_notes: matchForm.notes.trim() || null,
+    });
+    setMatchBusy(false);
+
+    if (error || !matchId) {
+      setMatchError(error?.message ?? copy("Could not publish this match. Please try again.", "ပွဲတင်၍မရပါ။ ထပ်ကြိုးစားပါ။"));
+      return;
+    }
+
+    const team = managedTeams.find((item) => item.id === matchForm.home_team_id);
+    const location = locations.find((item) => item.id === matchForm.location_id);
+    const venueId = location?.township === "Hlaing" ? "hlaing" : location?.township === "Sanchaung" ? "sanchaung" : "thuwunna";
+    const formattedDate = new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
+      weekday: "short", month: "short", day: "numeric", timeZone: "Asia/Yangon",
+    }).format(startsAt);
+    const formattedTime = new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
+      hour: "numeric", minute: "2-digit", timeZone: "Asia/Yangon",
+    }).format(startsAt);
+    const need = [
+      matchForm.open_player_slots > 0 ? `${matchForm.open_player_slots} ${matchForm.open_player_slots === 1 ? "player" : "players"} needed` : "",
+      matchForm.open_team_slots > 0 ? `${matchForm.open_team_slots} ${matchForm.open_team_slots === 1 ? "team" : "teams"} needed` : "",
+    ].filter(Boolean).join(" · ");
     const newMatch: Match = {
-      id: `m${Date.now()}`,
+      id: String(matchId),
       venueId,
-      area: venue.area,
-      date: String(data.get("date") || "This week"),
-      time: String(data.get("time") || "7:00 PM"),
-      title: String(data.get("title") || "New Futsal Match"),
-      need: String(data.get("need") || "Players needed"),
-      level: String(data.get("level")) as Match["level"],
-      fee: `${String(data.get("fee") || "8,000")} MMK`,
-      format: "5v5 · 90 min",
-      organizer: "You",
+      area: location?.township ?? matchForm.area,
+      date: formattedDate,
+      time: formattedTime,
+      title: matchForm.title.trim(),
+      need,
+      level: matchForm.level,
+      fee: matchForm.cost_unit === "free" || matchForm.cost_amount === 0
+        ? copy("Free", "အခမဲ့")
+        : `${new Intl.NumberFormat("en-US").format(matchForm.cost_amount)} MMK / ${matchForm.cost_unit === "per_team" ? copy("team", "အသင်း") : copy("player", "ကစားသမား")}`,
+      format: `${matchForm.format} · ${matchForm.duration_minutes} min · ${matchForm.court_type === "indoor" ? copy("Indoor", "အတွင်းကွင်း") : copy("Outdoor", "အပြင်ကွင်း")}`,
+      organizer: team?.name ?? copy("Your team", "သင့်အသင်း"),
       accent: "lime",
     };
+
     setMatches((current) => [newMatch, ...current]);
     setSelectedVenueId(venueId);
     setCreateOpen(false);
     setActiveTab("explore");
-    notify(language === "MM" ? "သင့်ပွဲကို တင်ပြီးပါပြီ" : "Your match is live");
+    notify(copy("Your match is live", "သင့်ပွဲကို တင်ပြီးပါပြီ"));
   }
 
   const navItems = [
@@ -2164,18 +2313,93 @@ export default function Home() {
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setCreateOpen(false)}>
           <section className="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-title" onMouseDown={(event) => event.stopPropagation()}>
             <button className="modal-close" onClick={() => setCreateOpen(false)} aria-label={language === "MM" ? "ပွဲဖန်တီးပုံစံ ပိတ်ရန်" : "Close create match form"}>×</button>
-            <span className="section-kicker">{t("CAPTAINS & ORGANIZERS")}</span>
+            <span className="section-kicker">{copy("TEAM CAPTAINS", "အသင်းကပ္ပတိန်များ")}</span>
             <h2 id="create-title">{t("CREATE A MATCH")}</h2>
-            <p>{t("Publish an open game and start filling your roster.")}</p>
-            <form onSubmit={createMatch} key={language}>
-              <label className="wide">{t("MATCH TITLE")}<input name="title" required defaultValue={t("Friday Night Five")} /></label>
-              <label>{t("VENUE")}<select name="venue" defaultValue="thuwunna">{venues.map((venue) => <option value={venue.id} key={venue.id}>{t(venue.name)}</option>)}</select></label>
-              <label>{t("SKILL LEVEL")}<select name="level" defaultValue="Intermediate"><option value="Beginner">{t("Beginner")}</option><option value="Intermediate">{t("Intermediate")}</option><option value="Competitive">{t("Competitive")}</option></select></label>
-              <label>{t("DATE")}<input name="date" required defaultValue={t("Friday")} /></label>
-              <label>{t("START TIME")}<input name="time" required defaultValue="7:00 PM" /></label>
-              <label>{t("FEE PER PLAYER")}<input name="fee" inputMode="numeric" defaultValue="8000" /></label>
-              <label>{t("OPEN SPOTS")}<input name="need" defaultValue={t("2 spots left")} /></label>
-              <button type="submit">{t("PUBLISH MATCH")} →</button>
+            <p>{copy("Publish your team’s open game. Choose its location, the slots you need, and the match rules.", "အသင်း၏ ပွဲကို တင်ပါ။ တည်နေရာ၊ လိုအပ်သည့်နေရာများနှင့် စည်းကမ်းများကို ရွေးပါ။")}</p>
+            <form onSubmit={createMatch} className="match-form">
+              <label className="wide">{copy("PUBLISHING TEAM", "ပွဲတင်မည့်အသင်း")}
+                <select value={matchForm.home_team_id} onChange={(event) => setMatchForm((current) => ({ ...current, home_team_id: event.target.value }))} required>
+                  {managedTeams.map((team) => <option value={team.id} key={team.id}>{team.name} · {teamMemberships[team.id] === "co_captain" ? copy("Co-captain", "ပူးတွဲကပ္ပတိန်") : copy("Captain", "ကပ္ပတိန်")}</option>)}
+                </select>
+              </label>
+              <label className="wide">{t("MATCH TITLE")}
+                <input value={matchForm.title} onChange={(event) => setMatchForm((current) => ({ ...current, title: event.target.value }))} placeholder={copy("e.g. Friday Night Five", "ဥပမာ သောကြာည ၅ ယောက်ပွဲ")} maxLength={90} required />
+              </label>
+              <label>{copy("STATE / REGION", "ပြည်နယ် / တိုင်း")}
+                <select value={matchForm.region} onChange={(event) => {
+                  const nextRegion = event.target.value;
+                  const nextLocation = locations.find((location) => location.region === nextRegion);
+                  setMatchForm((current) => ({ ...current, region: nextRegion, district: nextLocation?.district ?? "", area: nextLocation?.township ?? "", location_id: nextLocation?.id ?? "" }));
+                }} required>
+                  {regionOptions.map((item) => <option value={item} key={item}>{item}</option>)}
+                </select>
+              </label>
+              <label>{copy("CITY / DISTRICT", "ခရိုင် / မြို့")}
+                <select value={matchForm.district} onChange={(event) => {
+                  const nextDistrict = event.target.value;
+                  const nextLocation = locations.find((location) => location.region === matchForm.region && location.district === nextDistrict);
+                  setMatchForm((current) => ({ ...current, district: nextDistrict, area: nextLocation?.township ?? "", location_id: nextLocation?.id ?? "" }));
+                }} required>
+                  {matchDistrictOptions.map((item) => <option value={item} key={item}>{item}</option>)}
+                </select>
+              </label>
+              <label>{copy("TOWNSHIP", "မြို့နယ်")}
+                <select value={matchForm.location_id} onChange={(event) => {
+                  const nextLocation = locations.find((location) => location.id === event.target.value);
+                  setMatchForm((current) => ({ ...current, location_id: event.target.value, area: nextLocation?.township ?? current.area }));
+                }} required>
+                  {matchTownshipOptions.map((location) => <option value={location.id} key={location.id}>{location.township}</option>)}
+                </select>
+              </label>
+              <label>{t("VENUE")}
+                <input value={matchForm.venue} onChange={(event) => setMatchForm((current) => ({ ...current, venue: event.target.value }))} placeholder={copy("Court or venue name", "ကွင်းအမည်")} maxLength={120} required />
+              </label>
+              <label>{copy("MATCH DATE", "ပွဲရက်")}
+                <input type="date" value={matchForm.date} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setMatchForm((current) => ({ ...current, date: event.target.value }))} required />
+              </label>
+              <label>{copy("START TIME", "စတင်ချိန်")}
+                <input type="time" value={matchForm.time} onChange={(event) => setMatchForm((current) => ({ ...current, time: event.target.value }))} required />
+              </label>
+              <label>{copy("MATCH FORMAT", "ပွဲပုံစံ")}
+                <select value={matchForm.format} onChange={(event) => setMatchForm((current) => ({ ...current, format: event.target.value as MatchForm["format"] }))}>
+                  <option value="5v5">5v5</option><option value="6v6">6v6</option><option value="7v7">7v7</option>
+                </select>
+              </label>
+              <label>{copy("MATCH LEVEL", "အဆင့်")}
+                <select value={matchForm.level} onChange={(event) => setMatchForm((current) => ({ ...current, level: event.target.value as MatchForm["level"] }))}>
+                  <option value="Casual">{copy("Casual", "ပျော်ပျော်ပါးပါး")}</option><option value="Balanced">{copy("Balanced", "မျှတ")}</option><option value="Competitive">{copy("Competitive", "ပြိုင်ပွဲဆန်")}</option>
+                </select>
+              </label>
+              <label>{copy("OPEN PLAYER SLOTS", "ဖွင့်ထားသည့် ကစားသမားနေရာ")}
+                <input type="number" min="0" max="20" value={matchForm.open_player_slots} onChange={(event) => setMatchForm((current) => ({ ...current, open_player_slots: Math.max(0, Math.min(20, Number(event.target.value))) }))} required />
+              </label>
+              <label>{copy("OPEN TEAM SLOTS", "ဖွင့်ထားသည့် အသင်းနေရာ")}
+                <input type="number" min="0" max="5" value={matchForm.open_team_slots} onChange={(event) => setMatchForm((current) => ({ ...current, open_team_slots: Math.max(0, Math.min(5, Number(event.target.value))) }))} required />
+              </label>
+              <label>{copy("COST TYPE", "ကုန်ကျစရိတ်ပုံစံ")}
+                <select value={matchForm.cost_unit} onChange={(event) => setMatchForm((current) => ({ ...current, cost_unit: event.target.value as MatchForm["cost_unit"] }))}>
+                  <option value="per_player">{copy("Per player", "ကစားသမားတစ်ဦးလျှင်")}</option><option value="per_team">{copy("Per team", "အသင်းတစ်သင်းလျှင်")}</option><option value="free">{copy("Free", "အခမဲ့")}</option>
+                </select>
+              </label>
+              <label>{copy("COST (MMK)", "ကုန်ကျစရိတ် (ကျပ်)")}
+                <input type="number" min="0" max="1000000" value={matchForm.cost_amount} disabled={matchForm.cost_unit === "free"} onChange={(event) => setMatchForm((current) => ({ ...current, cost_amount: Math.max(0, Math.min(1000000, Number(event.target.value))) }))} required />
+              </label>
+              <label>{copy("MATCH DURATION", "ပွဲကြာချိန်")}
+                <select value={matchForm.duration_minutes} onChange={(event) => setMatchForm((current) => ({ ...current, duration_minutes: Number(event.target.value) }))}>
+                  <option value="60">60 {copy("minutes", "မိနစ်")}</option><option value="75">75 {copy("minutes", "မိနစ်")}</option><option value="90">90 {copy("minutes", "မိနစ်")}</option><option value="120">120 {copy("minutes", "မိနစ်")}</option>
+                </select>
+              </label>
+              <label>{copy("COURT TYPE", "ကွင်းအမျိုးအစား")}
+                <select value={matchForm.court_type} onChange={(event) => setMatchForm((current) => ({ ...current, court_type: event.target.value as MatchForm["court_type"] }))}>
+                  <option value="indoor">{copy("Indoor", "အတွင်းကွင်း")}</option><option value="outdoor">{copy("Outdoor", "အပြင်ကွင်း")}</option>
+                </select>
+              </label>
+              <label className="wide">{copy("RULES & ADDITIONAL NOTES", "စည်းကမ်းနှင့် အခြားမှတ်ချက်များ")}
+                <textarea value={matchForm.notes} onChange={(event) => setMatchForm((current) => ({ ...current, notes: event.target.value }))} maxLength={2000} placeholder={copy("Jersey colours, arrival time, payment details, or anything players should know.", "အင်္ကျီအရောင်၊ ရောက်ရမည့်အချိန်၊ ငွေပေးချေမှုနှင့် သိထားသင့်သည့်အချက်များ။")} />
+              </label>
+              <p className="match-form-note wide">{copy("At least one player or team slot must be open. You can manage confirmations from the match room next.", "ကစားသမား သို့မဟုတ် အသင်းနေရာ အနည်းဆုံးတစ်နေရာ ဖွင့်ထားရမည်။ နောက်တစ်ဆင့်တွင် ပွဲခန်းမှ အတည်ပြုမှုများကို စီမံနိုင်မည်။")}</p>
+              {matchError && <div className="auth-error wide" role="alert">{matchError}</div>}
+              <button type="submit" disabled={matchBusy}>{matchBusy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>
             </form>
           </section>
         </div>

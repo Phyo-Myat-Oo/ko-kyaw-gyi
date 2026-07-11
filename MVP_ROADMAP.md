@@ -65,18 +65,18 @@ Primary home-screen action: **Find a match near you.**
 
 ### 3. Create A Match
 
-- `[~]` Create match UI
-- `[ ]` Save match to Supabase
-- `[ ]` Captain-only match publishing
-- `[ ]` Match date and starting time
-- `[ ]` Venue and township
-- `[ ]` Match format, such as 5v5
-- `[ ]` Team or player skill level
-- `[ ]` Number of open player/team slots
-- `[ ]` Cost per player or team
-- `[ ]` Match duration
-- `[ ]` Indoor/outdoor court
-- `[ ]` Rules and additional notes
+- `[x]` Create match UI
+- `[x]` Save match to Supabase
+- `[x]` Captain/co-captain match publishing
+- `[x]` Match date and starting time
+- `[x]` Venue and township
+- `[x]` Match format, such as 5v5
+- `[x]` Team or player skill level
+- `[x]` Number of open player/team slots
+- `[x]` Cost per player or team
+- `[x]` Match duration
+- `[x]` Indoor/outdoor court
+- `[x]` Rules and additional notes
 
 ### 4. Discover Matches
 
