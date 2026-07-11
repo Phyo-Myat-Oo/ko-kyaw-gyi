@@ -16,7 +16,9 @@ type Venue = {
 type Match = {
   id: string;
   venueId: string;
+  venue: string;
   area: string;
+  startsAt: string;
   date: string;
   time: string;
   title: string;
@@ -25,6 +27,10 @@ type Match = {
   fee: string;
   format: string;
   organizer: string;
+  openPlayerSlots: number;
+  openTeamSlots: number;
+  costAmount: number;
+  costUnit: "per_player" | "per_team" | "free";
   accent: "lime" | "orange" | "blue";
 };
 
@@ -477,7 +483,9 @@ const starterMatches: Match[] = [
   {
     id: "m1",
     venueId: "thuwunna",
+    venue: "Thuwunna Futsal Arena",
     area: "Thingangyun",
+    startsAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
     date: "Today",
     time: "7:00 PM",
     title: "Friday Night Five",
@@ -486,12 +494,18 @@ const starterMatches: Match[] = [
     fee: "8,000 MMK",
     format: "5v5 · 90 min",
     organizer: "Ko Min Thant",
+    openPlayerSlots: 2,
+    openTeamSlots: 0,
+    costAmount: 8000,
+    costUnit: "per_player",
     accent: "lime",
   },
   {
     id: "m2",
     venueId: "hlaing",
+    venue: "Hlaing Indoor Court",
     area: "Hlaing",
+    startsAt: new Date(Date.now() + 27 * 60 * 60 * 1000).toISOString(),
     date: "Tomorrow",
     time: "6:30 PM",
     title: "Hlaing Challengers",
@@ -500,12 +514,18 @@ const starterMatches: Match[] = [
     fee: "35,000 MMK / team",
     format: "5v5 · 60 min",
     organizer: "Falcon FC",
+    openPlayerSlots: 0,
+    openTeamSlots: 1,
+    costAmount: 35000,
+    costUnit: "per_team",
     accent: "orange",
   },
   {
     id: "m3",
     venueId: "sanchaung",
+    venue: "Sanchaung Sports Hub",
     area: "Sanchaung",
+    startsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
     date: "Saturday",
     time: "8:00 PM",
     title: "Weekend Kickabout",
@@ -514,9 +534,54 @@ const starterMatches: Match[] = [
     fee: "7,000 MMK",
     format: "5v5 · 90 min",
     organizer: "May Zin Oo",
+    openPlayerSlots: 1,
+    openTeamSlots: 0,
+    costAmount: 7000,
+    costUnit: "per_player",
     accent: "blue",
   },
 ];
+
+type DateFilter = "any" | "today" | "tomorrow" | "this_week" | "weekend";
+type CostFilter = "any" | "free" | "under_10000" | "under_20000";
+type SlotFilter = "any" | "players" | "teams" | "either";
+
+function yangonDayKey(value: Date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Yangon",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function matchLevelForFilter(level: string) {
+  if (level === "Casual") return "Beginner";
+  if (level === "Balanced") return "Intermediate";
+  return level;
+}
+
+function matchesDateFilter(startsAt: string, filter: DateFilter) {
+  if (filter === "any") return true;
+  const target = new Date(startsAt);
+  if (Number.isNaN(target.getTime())) return true;
+  const today = new Date();
+  const targetDay = yangonDayKey(target);
+  const todayDay = yangonDayKey(today);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (filter === "today") return targetDay === todayDay;
+  if (filter === "tomorrow") return targetDay === yangonDayKey(tomorrow);
+  if (filter === "this_week") return target.getTime() >= today.getTime() && target.getTime() < today.getTime() + 7 * 24 * 60 * 60 * 1000;
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Yangon", weekday: "short" }).format(target);
+  return weekday === "Sat" || weekday === "Sun";
+}
+
+function isDatabaseUuid(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
 
 function mapUrl(venue: Venue) {
   const pad = 0.014;
@@ -537,8 +602,12 @@ export default function Home() {
   const [selectedVenueId, setSelectedVenueId] = useState("thuwunna");
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [activeTab, setActiveTab] = useState("explore");
-  const [area, setArea] = useState("All Yangon");
+  const [matchSearch, setMatchSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState<DateFilter>("this_week");
   const [level, setLevel] = useState("All levels");
+  const [costFilter, setCostFilter] = useState<CostFilter>("any");
+  const [slotFilter, setSlotFilter] = useState<SlotFilter>("any");
+  const [savedMatchIds, setSavedMatchIds] = useState<string[]>([]);
   const [joined, setJoined] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [matchForm, setMatchForm] = useState<MatchForm>(createEmptyMatchForm);
@@ -656,6 +725,25 @@ export default function Home() {
     }
   }
 
+  async function loadSavedMatches(currentUser: User | null) {
+    if (!currentUser) {
+      setSavedMatchIds([]);
+      return;
+    }
+    let demoMatchIds: string[] = [];
+    try {
+      const stored = window.localStorage.getItem("ko-kyaw-gyi-demo-saved-matches");
+      demoMatchIds = stored ? JSON.parse(stored) as string[] : [];
+    } catch {
+      demoMatchIds = [];
+    }
+    const { data, error } = await supabase
+      .from("saved_matches")
+      .select("match_id")
+      .eq("user_id", currentUser.id);
+    if (!error) setSavedMatchIds([...new Set([...demoMatchIds, ...(data ?? []).map((row) => String(row.match_id))])]);
+  }
+
   useEffect(() => {
     let mounted = true;
     setMatchesLoading(true);
@@ -676,6 +764,7 @@ export default function Home() {
       if (!mounted) return;
       setUser(data.user);
       loadProfile(data.user, false);
+      loadSavedMatches(data.user);
       loadTeams(data.user);
       loadIncomingCaptainTransfers(data.user);
     });
@@ -685,6 +774,7 @@ export default function Home() {
       const nextUser = session?.user ?? null;
       setUser(nextUser);
       loadProfile(nextUser, Boolean(nextUser));
+      loadSavedMatches(nextUser);
       loadTeams(nextUser);
       loadIncomingCaptainTransfers(nextUser);
     });
@@ -694,13 +784,20 @@ export default function Home() {
         .from("matches")
         .select("id,status,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name)")
         .in("status", ["open", "scheduled"])
+        .gte("starts_at", new Date().toISOString())
         .order("starts_at", { ascending: true })
-        .limit(12);
+        .limit(60);
 
       if (!mounted) return;
 
       if (error || !data?.length) {
         setMatches(starterMatches);
+        const sharedMatchId = new URLSearchParams(window.location.search).get("match");
+        const sharedMatch = starterMatches.find((match) => match.id === sharedMatchId);
+        if (sharedMatch) {
+          setSelectedMatch(sharedMatch);
+          setSelectedVenueId(sharedMatch.venueId);
+        }
         setMatchesLoading(false);
         return;
       }
@@ -722,7 +819,7 @@ export default function Home() {
           minute: "2-digit",
           timeZone: "Asia/Yangon",
         }).format(startsAt);
-        const normalizedArea = row.area === "Hlaing" || row.area === "Sanchaung" || row.area === "Thingangyun" ? row.area : "Thingangyun";
+        const normalizedArea = String(row.area ?? "Thingangyun");
         const venueId = normalizedArea === "Hlaing" ? "hlaing" : normalizedArea === "Sanchaung" ? "sanchaung" : "thuwunna";
         const teamName = team?.name ?? (language === "MM" ? "ဒေသခံအသင်း" : "Local team");
         const playerSlots = Number(row.open_player_slots ?? 0);
@@ -742,7 +839,9 @@ export default function Home() {
         return {
           id: String(row.id),
           venueId,
+          venue: String(row.venue),
           area: normalizedArea,
+          startsAt: String(row.starts_at),
           date,
           time,
           title: String(row.title ?? (language === "MM" ? `${teamName} ပြိုင်ဘက်ဖိတ်ခေါ်ပွဲ` : `${teamName} Open Challenge`)),
@@ -751,11 +850,21 @@ export default function Home() {
           fee,
           format: `${row.format} · ${duration} min · ${court}`,
           organizer: teamName,
+          openPlayerSlots: playerSlots,
+          openTeamSlots: teamSlots,
+          costAmount,
+          costUnit: row.cost_unit === "per_team" ? "per_team" : row.cost_unit === "free" ? "free" : "per_player",
           accent: index % 3 === 0 ? "lime" : index % 3 === 1 ? "orange" : "blue",
         };
       });
 
       setMatches(remoteMatches);
+      const sharedMatchId = new URLSearchParams(window.location.search).get("match");
+      const sharedMatch = remoteMatches.find((match) => match.id === sharedMatchId);
+      if (sharedMatch) {
+        setSelectedMatch(sharedMatch);
+        setSelectedVenueId(sharedMatch.venueId);
+      }
       setMatchesLoading(false);
     }
 
@@ -781,13 +890,24 @@ export default function Home() {
 
   const selectedVenue = venues.find((venue) => venue.id === selectedVenueId) ?? venues[0];
   const filteredMatches = useMemo(
-    () =>
-      matches.filter(
-        (match) =>
-          (area === "All Yangon" || match.area === area) &&
-          (level === "All levels" || match.level === level),
-      ),
-    [area, level, matches],
+    () => {
+      const query = matchSearch.trim().toLocaleLowerCase();
+      return matches.filter((match) => {
+        const matchesSearch = !query || [match.area, match.venue, match.title, match.organizer]
+          .some((value) => value.toLocaleLowerCase().includes(query));
+        const matchesLevel = level === "All levels" || matchLevelForFilter(match.level) === level;
+        const matchesCost = costFilter === "any"
+          || (costFilter === "free" && (match.costUnit === "free" || match.costAmount === 0))
+          || (costFilter === "under_10000" && match.costAmount > 0 && match.costAmount < 10000)
+          || (costFilter === "under_20000" && match.costAmount > 0 && match.costAmount < 20000);
+        const matchesSlots = slotFilter === "any"
+          || (slotFilter === "players" && match.openPlayerSlots > 0)
+          || (slotFilter === "teams" && match.openTeamSlots > 0)
+          || (slotFilter === "either" && (match.openPlayerSlots > 0 || match.openTeamSlots > 0));
+        return matchesSearch && matchesLevel && matchesCost && matchesSlots && matchesDateFilter(match.startsAt, dateFilter);
+      });
+    },
+    [costFilter, dateFilter, level, matchSearch, matches, slotFilter],
   );
   const regionOptions = useMemo(() => Array.from(new Set(locations.map((location) => location.region))), [locations]);
   const districtOptions = useMemo(
@@ -1626,6 +1746,7 @@ export default function Home() {
     setProfileOpen(false);
     setTeams([]);
     setTeamMemberships({});
+    setSavedMatchIds([]);
     setSelectedTeamId(null);
     setTeamMembers([]);
     setTeamRequests([]);
@@ -1672,6 +1793,56 @@ export default function Home() {
     if (!joined.includes(match.id)) {
       setJoined((current) => [...current, match.id]);
       notify(language === "MM" ? `${t(match.organizer)} ထံ တောင်းဆိုချက်ပို့ပြီးပါပြီ` : `Request sent to ${match.organizer}`);
+    }
+  }
+
+  async function toggleSaveMatch(match: Match) {
+    if (!user) {
+      openAuth("signin");
+      notify(copy("Sign in to save a match.", "ပွဲသိမ်းရန် အကောင့်ဝင်ပါ။"));
+      return;
+    }
+
+    const wasSaved = savedMatchIds.includes(match.id);
+    if (!isDatabaseUuid(match.id)) {
+      const next = wasSaved ? savedMatchIds.filter((id) => id !== match.id) : [...savedMatchIds, match.id];
+      window.localStorage.setItem("ko-kyaw-gyi-demo-saved-matches", JSON.stringify(next.filter((id) => !isDatabaseUuid(id))));
+      setSavedMatchIds(next);
+      notify(wasSaved ? copy("Match removed from saved.", "သိမ်းထားသောပွဲမှ ဖယ်ရှားပြီးပါပြီ။") : copy("Match saved on this device.", "ဤစက်တွင် ပွဲသိမ်းပြီးပါပြီ။"));
+      return;
+    }
+
+    setSavedMatchIds((current) => wasSaved ? current.filter((id) => id !== match.id) : [...current, match.id]);
+    const { error } = wasSaved
+      ? await supabase.from("saved_matches").delete().eq("user_id", user.id).eq("match_id", match.id)
+      : await supabase.from("saved_matches").insert({ user_id: user.id, match_id: match.id });
+
+    if (error) {
+      setSavedMatchIds((current) => wasSaved ? [...current, match.id] : current.filter((id) => id !== match.id));
+      notify(copy("Could not update saved matches. Please try again.", "သိမ်းထားသောပွဲများကို ပြင်ဆင်၍မရပါ။ ထပ်ကြိုးစားပါ။"));
+      return;
+    }
+    notify(wasSaved ? copy("Match removed from saved.", "သိမ်းထားသောပွဲမှ ဖယ်ရှားပြီးပါပြီ။") : copy("Match saved.", "ပွဲသိမ်းပြီးပါပြီ။"));
+  }
+
+  async function shareMatch(match: Match) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("match", match.id);
+    const shareData = {
+      title: `${match.title} · Ko Kyaw Gyi`,
+      text: `${match.title} — ${match.date}, ${match.time} at ${match.venue}`,
+      url: url.toString(),
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        notify(copy("Match link shared.", "ပွဲလင့်ခ် မျှဝေပြီးပါပြီ။"));
+        return;
+      }
+      await navigator.clipboard.writeText(shareData.url);
+      notify(copy("Match link copied.", "ပွဲလင့်ခ် ကူးယူပြီးပါပြီ။"));
+    } catch (error) {
+      if ((error as Error).name !== "AbortError") notify(copy("Could not share this match.", "ဤပွဲကို မျှဝေ၍မရပါ။"));
     }
   }
 
@@ -1737,7 +1908,9 @@ export default function Home() {
     const newMatch: Match = {
       id: String(matchId),
       venueId,
+      venue: matchForm.venue.trim(),
       area: location?.township ?? matchForm.area,
+      startsAt: startsAt.toISOString(),
       date: formattedDate,
       time: formattedTime,
       title: matchForm.title.trim(),
@@ -1748,6 +1921,10 @@ export default function Home() {
         : `${new Intl.NumberFormat("en-US").format(matchForm.cost_amount)} MMK / ${matchForm.cost_unit === "per_team" ? copy("team", "အသင်း") : copy("player", "ကစားသမား")}`,
       format: `${matchForm.format} · ${matchForm.duration_minutes} min · ${matchForm.court_type === "indoor" ? copy("Indoor", "အတွင်းကွင်း") : copy("Outdoor", "အပြင်ကွင်း")}`,
       organizer: team?.name ?? copy("Your team", "သင့်အသင်း"),
+      openPlayerSlots: matchForm.open_player_slots,
+      openTeamSlots: matchForm.open_team_slots,
+      costAmount: matchForm.cost_unit === "free" ? 0 : matchForm.cost_amount,
+      costUnit: matchForm.cost_unit,
       accent: "lime",
     };
 
@@ -1852,22 +2029,18 @@ export default function Home() {
           </section>
 
           <section className="quick-search" aria-label={language === "MM" ? "ပွဲစစ်ထုတ်မှုများ" : "Match filters"}>
-            <label>
-              <span>⌖ {t("LOCATION")}</span>
-              <select value={area} onChange={(event) => setArea(event.target.value)}>
-                <option value="All Yangon">{t("All Yangon")}</option>
-                <option value="Thingangyun">{t("Thingangyun")}</option>
-                <option value="Hlaing">{t("Hlaing")}</option>
-                <option value="Sanchaung">{t("Sanchaung")}</option>
-              </select>
+            <label className="match-search-field">
+              <span>⌖ {copy("TOWNSHIP OR VENUE", "မြို့နယ် သို့မဟုတ် ကွင်း")}</span>
+              <input value={matchSearch} onChange={(event) => setMatchSearch(event.target.value)} placeholder={copy("Search a township or venue", "မြို့နယ် သို့မဟုတ် ကွင်းရှာပါ")} />
             </label>
             <label>
               <span>◷ {t("WHEN")}</span>
-              <select aria-label={language === "MM" ? "ပွဲရက်စွဲ" : "Match date"}>
-                <option>{t("This week")}</option>
-                <option>{t("Today")}</option>
-                <option>{t("Tomorrow")}</option>
-                <option>{t("Weekend")}</option>
+              <select value={dateFilter} onChange={(event) => setDateFilter(event.target.value as DateFilter)} aria-label={language === "MM" ? "ပွဲရက်စွဲ" : "Match date"}>
+                <option value="any">{copy("Any date", "မည်သည့်ရက်မဆို")}</option>
+                <option value="today">{t("Today")}</option>
+                <option value="tomorrow">{t("Tomorrow")}</option>
+                <option value="this_week">{t("This week")}</option>
+                <option value="weekend">{t("Weekend")}</option>
               </select>
             </label>
             <label>
@@ -1877,6 +2050,24 @@ export default function Home() {
                 <option value="Beginner">{t("Beginner")}</option>
                 <option value="Intermediate">{t("Intermediate")}</option>
                 <option value="Competitive">{t("Competitive")}</option>
+              </select>
+            </label>
+            <label>
+              <span>◈ {copy("COST", "ကုန်ကျစရိတ်")}</span>
+              <select value={costFilter} onChange={(event) => setCostFilter(event.target.value as CostFilter)}>
+                <option value="any">{copy("Any cost", "ကုန်ကျစရိတ်အားလုံး")}</option>
+                <option value="free">{copy("Free", "အခမဲ့")}</option>
+                <option value="under_10000">{copy("Under 10,000 MMK", "၁၀,၀၀၀ ကျပ်အောက်")}</option>
+                <option value="under_20000">{copy("Under 20,000 MMK", "၂၀,၀၀၀ ကျပ်အောက်")}</option>
+              </select>
+            </label>
+            <label>
+              <span>+ {copy("OPEN SLOTS", "ဖွင့်ထားသည့်နေရာ")}</span>
+              <select value={slotFilter} onChange={(event) => setSlotFilter(event.target.value as SlotFilter)}>
+                <option value="any">{copy("All matches", "ပွဲအားလုံး")}</option>
+                <option value="players">{copy("Players needed", "ကစားသမားလိုအပ်")}</option>
+                <option value="teams">{copy("Opponent needed", "ပြိုင်ဘက်အသင်းလိုအပ်")}</option>
+                <option value="either">{copy("Any open slot", "ဖွင့်ထားသည့်နေရာရှိ")}</option>
               </select>
             </label>
             <button onClick={() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth" })}>
@@ -1909,14 +2100,20 @@ export default function Home() {
                 {!matchesLoading && filteredMatches.map((match) => {
                   const venue = venues.find((item) => item.id === match.venueId) ?? venues[0];
                   const requested = joined.includes(match.id);
+                  const saved = savedMatchIds.includes(match.id);
                   return (
                     <article className={`match-card ${match.accent}`} key={match.id}>
                       <button className="card-main" onClick={() => { setSelectedMatch(match); setSelectedVenueId(match.venueId); }}>
                         <div className="date-block"><b>{t(match.date)}</b><span>{match.time}</span></div>
                         <div className="match-info">
-                          <div className="match-tags"><span>{t(match.level)}</span><em>{t(match.need)}</em></div>
+                          <div className="match-tags">
+                            <span>{t(matchLevelForFilter(match.level))}</span>
+                            {match.openPlayerSlots > 0 && <em>{copy(`${match.openPlayerSlots} ${match.openPlayerSlots === 1 ? "player" : "players"} needed`, `${match.openPlayerSlots} ဦး လိုအပ်`)}</em>}
+                            {match.openTeamSlots > 0 && <em className="opponent-needed">{copy(`${match.openTeamSlots} ${match.openTeamSlots === 1 ? "opponent" : "opponents"} needed`, `${match.openTeamSlots} သင်း လိုအပ်`)}</em>}
+                            {match.openPlayerSlots === 0 && match.openTeamSlots === 0 && <em>{t(match.need)}</em>}
+                          </div>
                           <h3>{t(match.title)}</h3>
-                          <p>⌖ {t(venue.name)} · {t(match.format)}</p>
+                          <p>⌖ {t(match.venue || venue.name)} · {t(match.format)}</p>
                           <div className="organizer"><span>{match.organizer.slice(0, 2).toUpperCase()}</span><b>{t(match.organizer)}</b><i>✓</i></div>
                         </div>
                       </button>
@@ -1926,6 +2123,10 @@ export default function Home() {
                         <button className={requested ? "requested" : ""} onClick={() => requestSpot(match)}>
                           {requested ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}
                         </button>
+                        <div className="match-utility-actions">
+                          <button className={saved ? "saved" : ""} onClick={() => toggleSaveMatch(match)} aria-label={saved ? copy("Remove saved match", "သိမ်းထားသောပွဲမှ ဖယ်ရှားရန်") : copy("Save match", "ပွဲသိမ်းရန်")}>{saved ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button>
+                          <button onClick={() => shareMatch(match)} aria-label={copy("Share match", "ပွဲမျှဝေရန်")}>↗ {copy("SHARE", "မျှဝေရန်")}</button>
+                        </div>
                       </div>
                     </article>
                   );
@@ -2415,7 +2616,7 @@ export default function Home() {
             <div className="room-grid"><div><span>{t("FORMAT")}</span><b>{t(selectedMatch.format)}</b></div><div><span>{t("LEVEL")}</span><b>{t(selectedMatch.level)}</b></div><div><span>{t("FEE")}</span><b>{t(selectedMatch.fee)}</b></div></div>
             <div className="room-roster"><div><span>MT</span><b>{t(selectedMatch.organizer)}</b><small>{t("Organizer")} ✓</small></div><div><span>AK</span><b>{language === "MM" ? "အောင်ကို" : "Aung Ko"}</b><small>{t("CONFIRMED")}</small></div><div><span>ZN</span><b>{language === "MM" ? "ဇင်ညီ" : "Zin Nyi"}</b><small>{t("CONFIRMED")}</small></div><div className="open"><span>+</span><b>{t(selectedMatch.need)}</b><small>{t("Open roster")}</small></div></div>
             <div className="room-note"><span>{t("CAPTAIN'S NOTE")}</span><p>{t("Arrive 15 minutes early. Bring a dark jersey and indoor shoes.")}</p></div>
-            <div className="room-actions"><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a><button onClick={() => requestSpot(selectedMatch)}>{joined.includes(selectedMatch.id) ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}</button></div>
+            <div className="room-actions"><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a><button className="room-secondary" onClick={() => toggleSaveMatch(selectedMatch)}>{savedMatchIds.includes(selectedMatch.id) ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button><button className="room-secondary" onClick={() => shareMatch(selectedMatch)}>↗ {copy("SHARE", "မျှဝေရန်")}</button><button onClick={() => requestSpot(selectedMatch)}>{joined.includes(selectedMatch.id) ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}</button></div>
           </section>
         </div>
       )}

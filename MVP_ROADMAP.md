@@ -80,16 +80,16 @@ Primary home-screen action: **Find a match near you.**
 
 ### 4. Discover Matches
 
-- `[~]` Browse upcoming matches
-- `[ ]` Search by township or venue
-- `[~]` Filter by date
-- `[~]` Filter by skill level
-- `[ ]` Filter by cost
-- `[ ]` Filter by available slots
+- `[x]` Browse upcoming matches
+- `[x]` Search by township or venue
+- `[x]` Filter by date
+- `[x]` Filter by skill level
+- `[x]` Filter by cost
+- `[x]` Filter by available slots
 - `[x]` Map and list views
-- `[~]` Clear Players needed and Opponent needed labels
-- `[ ]` Save a match
-- `[ ]` Share a match
+- `[x]` Clear Players needed and Opponent needed labels
+- `[x]` Save a match
+- `[x]` Share a match
 
 ### 5. Join And Confirmation Flow
 
