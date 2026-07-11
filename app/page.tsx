@@ -538,6 +538,11 @@ export default function Home() {
   const [sharedTeamCode, setSharedTeamCode] = useState("");
   const [sharedTeam, setSharedTeam] = useState<Team | null>(null);
   const [sharedJoinRequested, setSharedJoinRequested] = useState(false);
+  const [teamSearchQuery, setTeamSearchQuery] = useState("");
+  const [teamSearchResults, setTeamSearchResults] = useState<Team[]>([]);
+  const [teamSearchLoading, setTeamSearchLoading] = useState(false);
+  const [teamSearchPerformed, setTeamSearchPerformed] = useState(false);
+  const [teamSearchError, setTeamSearchError] = useState("");
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
   const copy = (english: string, myanmar: string) => (language === "MM" ? myanmar : english);
   const availabilityLabel = (slot: AvailabilitySlot) => {
@@ -985,6 +990,89 @@ export default function Home() {
     }
 
     setSharedTeam(data as Team);
+  }
+
+  async function searchTeams(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const query = teamSearchQuery.trim().replace(/[%_]/g, "");
+    if (!query) {
+      setTeamSearchResults([]);
+      setTeamSearchPerformed(false);
+      setTeamSearchError(copy("Enter a team name or location to search.", "အသင်းအမည် သို့မဟုတ် တည်နေရာကို ထည့်ပြီး ရှာပါ။"));
+      return;
+    }
+
+    const normalisedQuery = query.toLocaleLowerCase();
+    const matchingLocationIds = locations
+      .filter((location) => [
+        location.region,
+        location.district,
+        location.township,
+        location.pcode,
+        t(location.region),
+        t(location.district),
+        t(location.township),
+      ].some((value) => value.toLocaleLowerCase().includes(normalisedQuery)))
+      .map((location) => location.id);
+    const locationGroups = matchingLocationIds.reduce<string[][]>((groups, locationId, index) => {
+      if (index % 80 === 0) groups.push([]);
+      groups[groups.length - 1].push(locationId);
+      return groups;
+    }, []);
+
+    setTeamSearchLoading(true);
+    setTeamSearchPerformed(true);
+    setTeamSearchError("");
+
+    try {
+      const responses = await Promise.all([
+        supabase
+          .from("teams")
+          .select("id,team_code,name,captain_id,location_id,logo_path,description,skill_level,looking_for_players,status,created_at")
+          .eq("status", "active")
+          .ilike("name", `%${query}%`)
+          .limit(48),
+        ...locationGroups.map((locationIds) => supabase
+          .from("teams")
+          .select("id,team_code,name,captain_id,location_id,logo_path,description,skill_level,looking_for_players,status,created_at")
+          .eq("status", "active")
+          .in("location_id", locationIds)
+          .limit(48)),
+      ]);
+      const responseError = responses.find((response) => response.error)?.error;
+      if (responseError) throw responseError;
+
+      const results = new Map<string, Team>();
+      responses.forEach((response) => {
+        ((response.data ?? []) as Team[]).forEach((team) => results.set(team.id, team));
+      });
+      setTeamSearchResults(Array.from(results.values()).sort((left, right) => left.name.localeCompare(right.name)).slice(0, 48));
+    } catch {
+      setTeamSearchResults([]);
+      setTeamSearchError(copy("Team search is unavailable right now. Please try again.", "အသင်းရှာဖွေမှုကို ယခုမလုပ်နိုင်သေးပါ။ ထပ်စမ်းကြည့်ပါ။"));
+    } finally {
+      setTeamSearchLoading(false);
+    }
+  }
+
+  function openTeamSearchResult(team: Team) {
+    const isOwnTeam = teams.some((ownedTeam) => ownedTeam.id === team.id);
+    const nextUrl = new URL(window.location.href);
+
+    if (isOwnTeam) {
+      setSelectedTeamId(team.id);
+      setSharedTeam(null);
+      setSharedTeamCode("");
+      nextUrl.searchParams.delete("team");
+    } else {
+      setSharedTeam(team);
+      setSharedTeamCode(team.team_code);
+      setSharedJoinRequested(false);
+      nextUrl.searchParams.set("team", team.team_code);
+    }
+
+    window.history.replaceState(null, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   useEffect(() => {
@@ -1780,6 +1868,25 @@ export default function Home() {
             </div>
             {user && <button className="primary-cta compact" onClick={() => openTeamModal("create")}><span>+</span>{copy("CREATE TEAM", "အသင်းဖန်တီးမည်")}</button>}
           </div>
+
+          <section className="team-finder" aria-labelledby="team-finder-title">
+            <div className="team-finder-heading"><div><span>{copy("FIND A SQUAD", "အသင်းရှာဖွေရန်")}</span><h2 id="team-finder-title">{copy("SEARCH TEAMS", "အသင်းများရှာမည်")}</h2><p>{copy("Find active teams by name, township, city, or state/region.", "အသင်းအမည်၊ မြို့နယ်၊ မြို့ သို့မဟုတ် တိုင်း/ပြည်နယ်ဖြင့် ဖွင့်ထားသောအသင်းများကို ရှာပါ။")}</p></div></div>
+            <form className="team-finder-form" onSubmit={searchTeams}>
+              <input type="search" value={teamSearchQuery} onChange={(event) => setTeamSearchQuery(event.target.value)} placeholder={copy("Team name, township, city, or state", "အသင်းအမည်၊ မြို့နယ်၊ မြို့ သို့မဟုတ် တိုင်း/ပြည်နယ်")} aria-label={copy("Search teams by name or location", "အမည် သို့မဟုတ် တည်နေရာဖြင့် အသင်းရှာရန်")} />
+              <button type="submit" disabled={teamSearchLoading}>{teamSearchLoading ? copy("SEARCHING…", "ရှာနေသည်…") : copy("SEARCH TEAMS →", "အသင်းများရှာမည် →")}</button>
+            </form>
+            {teamSearchError && <div className="auth-error team-search-error" role="alert">{teamSearchError}</div>}
+            {teamSearchLoading && <div className="team-search-feedback">{copy("Searching active teams…", "ဖွင့်ထားသောအသင်းများကို ရှာနေသည်…")}</div>}
+            {teamSearchPerformed && !teamSearchLoading && !teamSearchError && (teamSearchResults.length ? <div className="team-search-grid">{teamSearchResults.map((team) => {
+              const teamLocation = locations.find((location) => location.id === team.location_id);
+              const isOwnTeam = teams.some((ownedTeam) => ownedTeam.id === team.id);
+              return <article className="team-search-card" key={team.id}>
+                <div className="team-crest small">{team.logo_path ? <img src={getTeamLogoUrl(team.logo_path)} alt={`${team.name} logo`} /> : team.name.slice(0, 2).toUpperCase()}</div>
+                <div><span>{isOwnTeam ? copy("YOUR TEAM", "သင့်အသင်း") : team.looking_for_players ? copy("RECRUITING", "ကစားသမားရှာနေသည်") : copy("ACTIVE TEAM", "ဖွင့်ထားသောအသင်း")}</span><h3>{team.name}</h3><p className="team-search-location">{teamLocation ? [teamLocation.region, teamLocation.district, teamLocation.township].join(" · ") : copy("Location not set", "တည်နေရာမသတ်မှတ်ရသေး")}</p>{team.description && <p className="team-search-description">{team.description}</p>}</div>
+                <button onClick={() => openTeamSearchResult(team)}>{isOwnTeam ? copy("OPEN TEAM", "အသင်းဖွင့်မည်") : copy("VIEW & JOIN", "ကြည့်ပြီး ဝင်ခွင့်တောင်းမည်")}</button>
+              </article>;
+            })}</div> : <div className="team-search-feedback">{copy("No active team matches that search yet.", "ဤရှာဖွေမှုနှင့် ကိုက်ညီသော ဖွင့်ထားသည့်အသင်း မရှိသေးပါ။")}</div>)}
+          </section>
 
           {sharedTeam && !teams.some((team) => team.id === sharedTeam.id) && (
             <div className="team-invite-banner">

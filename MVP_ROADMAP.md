@@ -57,6 +57,7 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Home township from MIMU location metadata
 - `[x]` Team skill level
 - `[x]` Invite players using a shareable request link
+- `[x]` Search active teams by name or location
 - `[x]` Manage team roster
 - `[x]` Assign captain with recipient confirmation
 - `[x]` Assign co-captain
