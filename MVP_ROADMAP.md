@@ -52,7 +52,7 @@ Primary home-screen action: **Find a match near you.**
 
 - `[x]` Create a team with name
 - `[x]` Team logo upload
-- `[x]` Interactive generated team crest studio
+- `[x]` Upload, reposition, and zoom team logo before saving
 - `[x]` Public team description
 - `[x]` Home township from MIMU location metadata
 - `[x]` Team skill level

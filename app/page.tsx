@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
 
@@ -77,16 +77,9 @@ type ProfileForm = {
 };
 
 type TeamRole = "captain" | "co_captain" | "player";
-type TeamLogoStyle = "shield" | "round" | "stripes";
-type TeamLogoSource = "generated" | "upload" | null;
-
-type TeamLogoPalette = {
-  id: "lime" | "orange" | "blue" | "violet";
-  primary: string;
-  secondary: string;
-  outline: string;
-  text: string;
-};
+type TeamLogoDimensions = { width: number; height: number };
+type TeamLogoCrop = { x: number; y: number; zoom: number };
+type TeamLogoDrag = { pointerId: number; clientX: number; clientY: number; cropX: number; cropY: number };
 
 type Team = {
   id: string;
@@ -166,17 +159,9 @@ const defaultTeamForm: TeamForm = {
 
 const positionOptions: PreferredPosition[] = ["Universal", "Goalkeeper", "Defender", "Winger", "Pivot"];
 const skillOptions: SkillLevel[] = ["Beginner", "Intermediate", "Competitive"];
-const teamLogoPalettes: TeamLogoPalette[] = [
-  { id: "lime", primary: "#c7ff32", secondary: "#567517", outline: "#f4f5ed", text: "#10130f" },
-  { id: "orange", primary: "#ff6b2c", secondary: "#7d2914", outline: "#fff4ed", text: "#17100b" },
-  { id: "blue", primary: "#5e8fff", secondary: "#253d8a", outline: "#edf3ff", text: "#0c1426" },
-  { id: "violet", primary: "#ba79ff", secondary: "#532682", outline: "#fbf0ff", text: "#180c24" },
-];
-const teamLogoStyleOptions: Array<{ id: TeamLogoStyle; en: string; mm: string }> = [
-  { id: "shield", en: "Shield", mm: "ဒိုင်းပုံ" },
-  { id: "round", en: "Round", mm: "စက်ဝိုင်း" },
-  { id: "stripes", en: "Stripes", mm: "အစင်း" },
-];
+const TEAM_LOGO_CROP_FRAME_SIZE = 264;
+const TEAM_LOGO_OUTPUT_SIZE = 800;
+const defaultTeamLogoCrop: TeamLogoCrop = { x: 0, y: 0, zoom: 1 };
 const availabilityOptions: Array<{ id: AvailabilitySlot; en: string; mm: string }> = [
   { id: "flexible", en: "Flexible", mm: "အချိန်ညှိနိုင်သည်" },
   { id: "weekdays", en: "Weekdays", mm: "ရုံးဖွင့်ရက်များ" },
@@ -202,85 +187,65 @@ function normaliseAvailabilitySlots(slots: string[] | null | undefined): Availab
   return [...new Set(normalised)].length ? [...new Set(normalised)] : ["flexible"];
 }
 
-function teamInitials(name: string) {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  const source = words.length > 1 ? `${words[0][0] ?? ""}${words[1][0] ?? ""}` : words[0] ?? "KG";
-  return Array.from(source).slice(0, 2).join("").toLocaleUpperCase() || "KG";
+function getTeamLogoRenderSize(dimensions: TeamLogoDimensions, zoom: number) {
+  const baseScale = Math.max(
+    TEAM_LOGO_CROP_FRAME_SIZE / dimensions.width,
+    TEAM_LOGO_CROP_FRAME_SIZE / dimensions.height,
+  );
+  return {
+    width: dimensions.width * baseScale * zoom,
+    height: dimensions.height * baseScale * zoom,
+  };
 }
 
-function traceCrestShape(context: CanvasRenderingContext2D, style: TeamLogoStyle, size: number) {
-  const inset = 42;
-  if (style === "round") {
-    context.beginPath();
-    context.arc(size / 2, size / 2, size / 2 - inset, 0, Math.PI * 2);
-    return;
-  }
-
-  if (style === "shield") {
-    context.beginPath();
-    context.moveTo(95, 55);
-    context.lineTo(size - 95, 55);
-    context.lineTo(size - 95, 276);
-    context.bezierCurveTo(size - 95, 366, size - 168, 424, size / 2, size - 44);
-    context.bezierCurveTo(168, 424, 95, 366, 95, 276);
-    context.closePath();
-    return;
-  }
-
-  const radius = 68;
-  context.beginPath();
-  context.moveTo(inset + radius, inset);
-  context.lineTo(size - inset - radius, inset);
-  context.quadraticCurveTo(size - inset, inset, size - inset, inset + radius);
-  context.lineTo(size - inset, size - inset - radius);
-  context.quadraticCurveTo(size - inset, size - inset, size - inset - radius, size - inset);
-  context.lineTo(inset + radius, size - inset);
-  context.quadraticCurveTo(inset, size - inset, inset, size - inset - radius);
-  context.lineTo(inset, inset + radius);
-  context.quadraticCurveTo(inset, inset, inset + radius, inset);
-  context.closePath();
+function clampTeamLogoCrop(dimensions: TeamLogoDimensions, crop: TeamLogoCrop): TeamLogoCrop {
+  const zoom = Math.min(3, Math.max(1, crop.zoom));
+  const renderSize = getTeamLogoRenderSize(dimensions, zoom);
+  const maximumX = Math.max(0, (renderSize.width - TEAM_LOGO_CROP_FRAME_SIZE) / 2);
+  const maximumY = Math.max(0, (renderSize.height - TEAM_LOGO_CROP_FRAME_SIZE) / 2);
+  return {
+    zoom,
+    x: Math.max(-maximumX, Math.min(maximumX, crop.x)),
+    y: Math.max(-maximumY, Math.min(maximumY, crop.y)),
+  };
 }
 
-async function createGeneratedTeamCrest(name: string, style: TeamLogoStyle, palette: TeamLogoPalette) {
-  const size = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Could not create the team crest.");
+async function createCroppedTeamLogo(file: File, crop: TeamLogoCrop) {
+  const sourceUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const nextImage = new Image();
+      nextImage.onload = () => resolve(nextImage);
+      nextImage.onerror = () => reject(new Error("Could not read the team logo image."));
+      nextImage.src = sourceUrl;
+    });
+    const dimensions = { width: image.naturalWidth, height: image.naturalHeight };
+    const adjustedCrop = clampTeamLogoCrop(dimensions, crop);
+    const renderSize = getTeamLogoRenderSize(dimensions, adjustedCrop.zoom);
+    const canvas = document.createElement("canvas");
+    canvas.width = TEAM_LOGO_OUTPUT_SIZE;
+    canvas.height = TEAM_LOGO_OUTPUT_SIZE;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Could not crop the team logo.");
 
-  context.fillStyle = "#11150f";
-  context.fillRect(0, 0, size, size);
-  context.save();
-  traceCrestShape(context, style, size);
-  context.clip();
-  context.fillStyle = palette.primary;
-  context.fillRect(0, 0, size, size);
-  context.save();
-  context.translate(size / 2, size / 2);
-  context.rotate(-Math.PI / 5);
-  context.globalAlpha = 0.82;
-  context.fillStyle = palette.secondary;
-  for (let position = -size; position < size * 1.5; position += 104) {
-    context.fillRect(position, -size, 44, size * 2);
+    const outputScale = TEAM_LOGO_OUTPUT_SIZE / TEAM_LOGO_CROP_FRAME_SIZE;
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(
+      image,
+      (TEAM_LOGO_CROP_FRAME_SIZE / 2 + adjustedCrop.x - renderSize.width / 2) * outputScale,
+      (TEAM_LOGO_CROP_FRAME_SIZE / 2 + adjustedCrop.y - renderSize.height / 2) * outputScale,
+      renderSize.width * outputScale,
+      renderSize.height * outputScale,
+    );
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((nextBlob) => nextBlob ? resolve(nextBlob) : reject(new Error("Could not export the adjusted team logo.")), "image/png");
+    });
+    return new File([blob], `team-logo-${Date.now()}.png`, { type: "image/png" });
+  } finally {
+    URL.revokeObjectURL(sourceUrl);
   }
-  context.restore();
-  context.restore();
-
-  traceCrestShape(context, style, size);
-  context.strokeStyle = palette.outline;
-  context.lineWidth = 18;
-  context.stroke();
-  context.fillStyle = palette.text;
-  context.font = `900 ${style === "round" ? 148 : 158}px Arial Black, Arial, sans-serif`;
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText(teamInitials(name), size / 2, style === "shield" ? 242 : size / 2 + 2);
-
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((nextBlob) => nextBlob ? resolve(nextBlob) : reject(new Error("Could not export the team crest.")), "image/png");
-  });
-  return new File([blob], `team-crest-${Date.now()}.png`, { type: "image/png" });
 }
 
 const myanmarCopy: Record<string, string> = {
@@ -562,10 +527,11 @@ export default function Home() {
   const [teamModalMode, setTeamModalMode] = useState<"create" | "edit">("create");
   const [teamForm, setTeamForm] = useState<TeamForm>(defaultTeamForm);
   const [teamLogoFile, setTeamLogoFile] = useState<File | null>(null);
-  const [teamLogoStyle, setTeamLogoStyle] = useState<TeamLogoStyle>("shield");
-  const [teamLogoPaletteId, setTeamLogoPaletteId] = useState<TeamLogoPalette["id"]>("lime");
-  const [teamLogoSource, setTeamLogoSource] = useState<TeamLogoSource>(null);
   const [teamLogoPreviewUrl, setTeamLogoPreviewUrl] = useState("");
+  const [teamLogoDimensions, setTeamLogoDimensions] = useState<TeamLogoDimensions | null>(null);
+  const [teamLogoCrop, setTeamLogoCrop] = useState<TeamLogoCrop>(defaultTeamLogoCrop);
+  const teamLogoDragRef = useRef<TeamLogoDrag | null>(null);
+  const teamLogoPreviewUrlRef = useRef("");
   const [teamBusy, setTeamBusy] = useState(false);
   const [teamError, setTeamError] = useState("");
   const [inviteLink, setInviteLink] = useState("");
@@ -574,7 +540,6 @@ export default function Home() {
   const [sharedJoinRequested, setSharedJoinRequested] = useState(false);
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
   const copy = (english: string, myanmar: string) => (language === "MM" ? myanmar : english);
-  const selectedTeamLogoPalette = teamLogoPalettes.find((palette) => palette.id === teamLogoPaletteId) ?? teamLogoPalettes[0];
   const availabilityLabel = (slot: AvailabilitySlot) => {
     const option = availabilityOptions.find((item) => item.id === slot);
     return option ? copy(option.en, option.mm) : slot;
@@ -788,41 +753,96 @@ export default function Home() {
     () => locations.filter((location) => location.region === teamForm.region && location.district === teamForm.district),
     [locations, teamForm.region, teamForm.district],
   );
+  const teamLogoRenderSize = teamLogoDimensions
+    ? getTeamLogoRenderSize(teamLogoDimensions, teamLogoCrop.zoom)
+    : null;
 
   function getTeamLogoUrl(path: string | null | undefined) {
     if (!path) return "";
     return supabase.storage.from("team-logos").getPublicUrl(path).data.publicUrl;
   }
 
-  function stageTeamLogo(file: File | null, source: TeamLogoSource) {
-    setTeamLogoFile(file);
-    setTeamLogoSource(source);
-    setTeamLogoPreviewUrl(source === "upload" && file ? URL.createObjectURL(file) : "");
-  }
-
-  function resetTeamCrestEditor() {
-    if (teamLogoSource || teamLogoPreviewUrl) stageTeamLogo(null, null);
-  }
-
-  function chooseTeamLogoStyle(style: TeamLogoStyle) {
-    setTeamLogoStyle(style);
-    resetTeamCrestEditor();
-  }
-
-  function chooseTeamLogoPalette(paletteId: TeamLogoPalette["id"]) {
-    setTeamLogoPaletteId(paletteId);
-    resetTeamCrestEditor();
-  }
-
-  async function useGeneratedTeamCrest() {
-    try {
-      const crest = await createGeneratedTeamCrest(teamForm.name, teamLogoStyle, selectedTeamLogoPalette);
-      stageTeamLogo(crest, "generated");
-      setTeamError("");
-      notify(copy("Generated crest ready. Save the team to apply it.", "ဖန်တီးထားသော တံဆိပ် အဆင်သင့်ဖြစ်ပါပြီ။ အသင်းကို သိမ်းဆည်းပြီး အသုံးပြုပါ။"));
-    } catch (error) {
-      setTeamError(error instanceof Error ? error.message : copy("Could not create the team crest.", "အသင်းတံဆိပ် ဖန်တီး၍မရပါ။"));
+  function stageTeamLogo(file: File | null) {
+    if (file && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setTeamError(copy("Please upload a PNG, JPG, or WebP image.", "PNG၊ JPG သို့မဟုတ် WebP ပုံကိုသာ တင်ပါ။"));
+      return;
     }
+    if (file && file.size > 5 * 1024 * 1024) {
+      setTeamError(copy("Team logo must be under 5MB.", "အသင်းလိုဂိုသည် ၅MB အောက် ဖြစ်ရမည်။"));
+      return;
+    }
+
+    setTeamLogoFile(file);
+    setTeamLogoCrop(defaultTeamLogoCrop);
+    setTeamLogoDimensions(null);
+    setTeamError("");
+
+    if (!file) {
+      teamLogoPreviewUrlRef.current = "";
+      setTeamLogoPreviewUrl("");
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    const image = new Image();
+    teamLogoPreviewUrlRef.current = previewUrl;
+    image.onload = () => {
+      if (teamLogoPreviewUrlRef.current !== previewUrl) return;
+      if (image.naturalWidth * image.naturalHeight > 32_000_000) {
+        teamLogoPreviewUrlRef.current = "";
+        setTeamLogoFile(null);
+        setTeamLogoPreviewUrl("");
+        setTeamError(copy("Please choose an image smaller than 32 megapixels.", "၃၂ မီဂါပစ်ဆယ်အောက်ရှိ ပုံကို ရွေးပါ။"));
+        return;
+      }
+      setTeamLogoDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+    };
+    image.onerror = () => {
+      if (teamLogoPreviewUrlRef.current !== previewUrl) return;
+      teamLogoPreviewUrlRef.current = "";
+      setTeamLogoFile(null);
+      setTeamLogoPreviewUrl("");
+      setTeamError(copy("Could not read that image. Please choose another file.", "ဤပုံကို ဖတ်၍မရပါ။ အခြားဖိုင်တစ်ခု ရွေးပါ။"));
+    };
+    image.src = previewUrl;
+    setTeamLogoPreviewUrl(previewUrl);
+  }
+
+  function updateTeamLogoCrop(next: Partial<TeamLogoCrop>) {
+    if (!teamLogoDimensions) return;
+    setTeamLogoCrop((current) => clampTeamLogoCrop(teamLogoDimensions, {
+      zoom: next.zoom ?? current.zoom,
+      x: next.x ?? current.x,
+      y: next.y ?? current.y,
+    }));
+  }
+
+  function beginTeamLogoDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (!teamLogoPreviewUrl || !teamLogoDimensions) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    teamLogoDragRef.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      cropX: teamLogoCrop.x,
+      cropY: teamLogoCrop.y,
+    };
+  }
+
+  function moveTeamLogoDrag(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = teamLogoDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    updateTeamLogoCrop({
+      x: drag.cropX + event.clientX - drag.clientX,
+      y: drag.cropY + event.clientY - drag.clientY,
+    });
+  }
+
+  function endTeamLogoDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (teamLogoDragRef.current?.pointerId !== event.pointerId) return;
+    teamLogoDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
   function normalizeTeam(value: unknown): Team | null {
@@ -1113,9 +1133,7 @@ export default function Home() {
     const defaultLocation = locations.find((location) => location.region === "Yangon" && location.township === "Thingangyun") ?? locations[0];
     const teamLocation = team?.location_id ? locations.find((location) => location.id === team.location_id) : null;
     setTeamModalMode(mode);
-    stageTeamLogo(null, null);
-    setTeamLogoStyle("shield");
-    setTeamLogoPaletteId("lime");
+    stageTeamLogo(null);
     setTeamError("");
     setInviteLink("");
     setTeamForm(mode === "edit" && team ? {
@@ -1186,9 +1204,7 @@ export default function Home() {
       }
 
       if (!teamId) throw new Error("Team not found.");
-      const logoToUpload = teamLogoFile ?? (teamModalMode === "create"
-        ? await createGeneratedTeamCrest(teamForm.name, teamLogoStyle, selectedTeamLogoPalette)
-        : null);
+      const logoToUpload = teamLogoFile ? await createCroppedTeamLogo(teamLogoFile, teamLogoCrop) : null;
       if (logoToUpload) logoPath = await uploadTeamLogo(teamId, logoToUpload);
 
       if (teamModalMode === "edit" || logoPath) {
@@ -1992,42 +2008,37 @@ export default function Home() {
             <span className="section-kicker">{teamModalMode === "create" ? copy("NEW SQUAD", "အသင်းအသစ်") : copy("TEAM SETTINGS", "အသင်းအချက်အလက်")}</span>
             <h2 id="team-modal-title">{teamModalMode === "create" ? copy("CREATE TEAM", "အသင်းဖန်တီးမည်") : copy("EDIT TEAM", "အသင်းပြင်မည်")}</h2>
             <p>{copy("Your name, township, skill level, and recruiting status make this team useful from day one.", "အသင်းအမည်၊ မြို့နယ်၊ ကစားအဆင့်နှင့် ကစားသမားရှာဖွေမှု အခြေအနေတို့ကို ဖြည့်သွင်းပါ။")}</p>
-            <form className="team-form" onSubmit={submitTeam} onInputCapture={(event) => {
-              const input = event.target as HTMLInputElement;
-              if (input.type === "text" && teamLogoSource === "generated") stageTeamLogo(null, null);
-            }}>
+            <form className="team-form" onSubmit={submitTeam}>
               <label className="wide">{copy("TEAM NAME", "အသင်းအမည်")}<input required minLength={2} value={teamForm.name} onChange={(event) => setTeamForm((current) => ({ ...current, name: event.target.value }))} placeholder={copy("e.g. Yangon United Five", "ဥပမာ - Yangon United Five")} /></label>
               <label className="team-description-field wide">
                 {copy("TEAM DESCRIPTION", "အသင်းအကြောင်း")}
                 <textarea maxLength={400} rows={4} value={teamForm.description} onChange={(event) => setTeamForm((current) => ({ ...current, description: event.target.value }))} placeholder={copy("Tell players about your team’s style, pace, and who you want to play with.", "အသင်း၏ ကစားပုံ၊ စိတ်ဓာတ်နှင့် အတူကစားလိုသူများအကြောင်း ရေးပါ။")} />
                 <small>{teamForm.description.length}/400 {copy("characters", "စာလုံး")}</small>
               </label>
-              <div className="team-logo-studio wide">
-                <div className={`team-logo-studio-preview ${teamLogoStyle}`} style={{
-                  background: teamLogoStyle === "stripes"
-                    ? `repeating-linear-gradient(135deg, ${selectedTeamLogoPalette.primary} 0 32px, ${selectedTeamLogoPalette.secondary} 32px 58px)`
-                    : `linear-gradient(145deg, ${selectedTeamLogoPalette.primary} 0 58%, ${selectedTeamLogoPalette.secondary} 59% 100%)`,
-                  borderColor: selectedTeamLogoPalette.outline,
-                  color: selectedTeamLogoPalette.text,
-                }}>
-                  {teamLogoSource === "upload" && teamLogoPreviewUrl ? <img src={teamLogoPreviewUrl} alt={copy("New team logo preview", "အသင်းလိုဂို အစမ်းမြင်ကွင်း")} /> : <span>{teamInitials(teamForm.name)}</span>}
+              <div className="team-logo-editor wide">
+                <div className="team-logo-editor-header">
+                  <div><b>{copy("TEAM LOGO", "အသင်းလိုဂို")}</b><small>{copy("Upload an image, then drag it into place and zoom for a square team logo.", "ပုံတင်ပြီးနောက် စတုရန်းအသင်းလိုဂိုအတွက် နေရာရွှေ့ပြီး ချဲ့ပါ။")}</small></div>
+                  <label className="upload-button">{teamLogoFile ? copy("CHANGE IMAGE", "ပုံပြောင်းမည်") : copy("UPLOAD IMAGE", "ပုံတင်မည်")}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => stageTeamLogo(event.target.files?.[0] ?? null)} /></label>
                 </div>
-                <div className="team-logo-studio-controls">
-                  <div><b>{copy("CREATE YOUR CREST", "သင့်အသင်းတံဆိပ် ဖန်တီးပါ")}</b><small>{copy("Choose a shape and colors. We make a real PNG that saves with your team.", "ပုံစံနှင့် အရောင်ကို ရွေးပါ။ အသင်းနှင့်အတူ သိမ်းဆည်းမည့် PNG တံဆိပ်အစစ်ကို ဖန်တီးပေးပါမည်။")}</small></div>
-                  <div className="crest-style-picker" aria-label={copy("Crest style", "တံဆိပ်ပုံစံ")}>
-                    {teamLogoStyleOptions.map((option) => <button type="button" key={option.id} className={teamLogoStyle === option.id ? "active" : ""} onClick={() => chooseTeamLogoStyle(option.id)}>{copy(option.en, option.mm)}</button>)}
+                {teamLogoPreviewUrl ? (teamLogoRenderSize ? (
+                  <div className="team-logo-crop-layout">
+                    <div className="team-logo-crop-frame" onPointerDown={beginTeamLogoDrag} onPointerMove={moveTeamLogoDrag} onPointerUp={endTeamLogoDrag} onPointerCancel={endTeamLogoDrag} aria-label={copy("Drag image to reposition it", "ပုံကို နေရာရွှေ့ရန် ဆွဲပါ")}>
+                      <img className="team-logo-crop-image" src={teamLogoPreviewUrl} alt={copy("Team logo crop preview", "အသင်းလိုဂို ဖြတ်တောက်မှု အစမ်းမြင်ကွင်း")} style={{ width: `${teamLogoRenderSize.width}px`, height: `${teamLogoRenderSize.height}px`, left: `${50 + (teamLogoCrop.x / TEAM_LOGO_CROP_FRAME_SIZE) * 100}%`, top: `${50 + (teamLogoCrop.y / TEAM_LOGO_CROP_FRAME_SIZE) * 100}%` }} />
+                      <span>{copy("DRAG TO REPOSITION", "နေရာရွှေ့ရန် ဆွဲပါ")}</span>
+                    </div>
+                    <div className="team-logo-crop-controls">
+                      <div><span>{copy("ADJUST IMAGE", "ပုံကို ချိန်ညှိပါ")}</span><b>{copy("Move and zoom your logo", "လိုဂို၏ နေရာနှင့် အရွယ်အစားကို ချိန်ညှိပါ")}</b></div>
+                      <label className="team-logo-zoom-control"><span>{copy("ZOOM", "ချဲ့ရန်")}</span><input type="range" min="1" max="3" step="0.01" value={teamLogoCrop.zoom} onChange={(event) => updateTeamLogoCrop({ zoom: Number(event.target.value) })} aria-valuetext={`${Math.round(teamLogoCrop.zoom * 100)}%`} /><b>{Math.round(teamLogoCrop.zoom * 100)}%</b></label>
+                      <button type="button" onClick={() => setTeamLogoCrop(defaultTeamLogoCrop)}>{copy("RESET POSITION", "နေရာပြန်သတ်မှတ်မည်")}</button>
+                      <small>{copy("The adjusted square image is saved when you save the team.", "အသင်းကို သိမ်းဆည်းသည့်အခါ ချိန်ညှိထားသော စတုရန်းပုံကို သိမ်းဆည်းပေးပါမည်။")}</small>
+                    </div>
                   </div>
-                  <div className="crest-palette-picker" aria-label={copy("Crest colors", "တံဆိပ်အရောင်")}>{teamLogoPalettes.map((palette) => <button type="button" key={palette.id} className={teamLogoPaletteId === palette.id ? "active" : ""} style={{ background: palette.primary, borderColor: palette.outline }} aria-label={copy(`${palette.id} crest color`, `${palette.id} တံဆိပ်အရောင်`)} onClick={() => chooseTeamLogoPalette(palette.id)} />)}</div>
-                  <div className="crest-studio-actions"><button type="button" onClick={useGeneratedTeamCrest}>{copy("USE THIS CREST", "ဤတံဆိပ်ကို သုံးမည်")}</button><small>{teamLogoSource === "generated" ? copy("Generated crest ready. Save the team to apply it.", "ဖန်တီးထားသော တံဆိပ် အဆင်သင့်ဖြစ်ပါပြီ။ အသင်းကို သိမ်းဆည်းပြီး အသုံးပြုပါ။") : teamLogoSource === "upload" ? copy("New logo upload ready. Save the team to apply it.", "လိုဂိုအသစ် အဆင်သင့်ဖြစ်ပါပြီ။ အသင်းကို သိမ်းဆည်းပြီး အသုံးပြုပါ။") : teamModalMode === "create" ? copy("A generated crest will be saved automatically when you create the team.", "အသင်းဖန်တီးသည့်အခါ အလိုအလျောက် ဖန်တီးထားသောတံဆိပ်ကို သိမ်းဆည်းပေးပါမည်။") : copy("Choose a design, or upload your own logo below.", "တံဆိပ်ဒီဇိုင်းရွေးပါ၊ သို့မဟုတ် အောက်တွင် ကိုယ်ပိုင်လိုဂို တင်ပါ။")}</small></div>
-                </div>
-              </div>
-              <div className="team-logo-upload wide" onChangeCapture={(event) => {
-                const file = (event.target as HTMLInputElement).files?.[0] ?? null;
-                if (file) stageTeamLogo(file, "upload");
-              }}>
-                <div className="team-crest form-crest">{teamLogoFile ? teamLogoFile.name.slice(0, 2).toUpperCase() : selectedTeam?.logo_path ? <img src={getTeamLogoUrl(selectedTeam.logo_path)} alt="" /> : (teamForm.name.slice(0, 2).toUpperCase() || "KG")}</div>
-                <div><b>{copy("TEAM LOGO", "အသင်းလိုဂို")}</b><small>{copy("Upload a real image file — PNG, JPG, WebP or GIF, up to 5MB.", "PNG၊ JPG၊ WebP သို့မဟုတ် GIF ကို ၅MB အထိ တင်နိုင်ပါသည်။")}</small></div>
-                <label className="upload-button">{teamLogoFile ? copy("CHANGE LOGO", "လိုဂိုပြောင်းမည်") : copy("UPLOAD LOGO", "လိုဂိုတင်မည်")}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => setTeamLogoFile(event.target.files?.[0] ?? null)} /></label>
+                ) : <div className="team-logo-crop-loading">{copy("Loading image…", "ပုံဖွင့်နေသည်…")}</div>) : (
+                  <div className="team-logo-current">
+                    {selectedTeam?.logo_path ? <img src={getTeamLogoUrl(selectedTeam.logo_path)} alt={copy("Current team logo", "လက်ရှိအသင်းလိုဂို")} /> : <span>+</span>}
+                    <small>{selectedTeam?.logo_path ? copy("Upload a new image to reposition or replace the current logo.", "လက်ရှိလိုဂိုကို အစားထိုးရန် သို့မဟုတ် နေရာပြောင်းရန် ပုံအသစ်တင်ပါ။") : copy("PNG, JPG, or WebP. Up to 5MB.", "PNG၊ JPG သို့မဟုတ် WebP။ ၅MB အထိ။")}</small>
+                  </div>
+                )}
               </div>
               <label>{copy("STATE / REGION", "တိုင်း/ပြည်နယ်")}<select value={teamForm.region} onChange={(event) => updateTeamLocation({ region: event.target.value })}>{regionOptions.map((region) => <option value={region} key={region}>{region}</option>)}</select></label>
               <label>{copy("DISTRICT / CITY", "ခရိုင်/မြို့")}<select value={teamForm.district} onChange={(event) => updateTeamLocation({ district: event.target.value })}>{teamDistrictOptions.map((district) => <option value={district} key={district}>{district}</option>)}</select></label>
