@@ -77,6 +77,16 @@ type ProfileForm = {
 };
 
 type TeamRole = "captain" | "co_captain" | "player";
+type TeamLogoStyle = "shield" | "round" | "stripes";
+type TeamLogoSource = "generated" | "upload" | null;
+
+type TeamLogoPalette = {
+  id: "lime" | "orange" | "blue" | "violet";
+  primary: string;
+  secondary: string;
+  outline: string;
+  text: string;
+};
 
 type Team = {
   id: string;
@@ -85,6 +95,7 @@ type Team = {
   captain_id: string;
   location_id: string | null;
   logo_path: string | null;
+  description: string | null;
   skill_level: SkillLevel | null;
   looking_for_players: boolean;
   status: "active" | "archived";
@@ -122,6 +133,7 @@ type TeamForm = {
   region: string;
   district: string;
   area: string;
+  description: string;
   skill_level: SkillLevel;
   looking_for_players: boolean;
 };
@@ -147,12 +159,24 @@ const defaultTeamForm: TeamForm = {
   region: "Yangon",
   district: "Yangon (East)",
   area: "Thingangyun",
+  description: "",
   skill_level: "Intermediate",
   looking_for_players: false,
 };
 
 const positionOptions: PreferredPosition[] = ["Universal", "Goalkeeper", "Defender", "Winger", "Pivot"];
 const skillOptions: SkillLevel[] = ["Beginner", "Intermediate", "Competitive"];
+const teamLogoPalettes: TeamLogoPalette[] = [
+  { id: "lime", primary: "#c7ff32", secondary: "#567517", outline: "#f4f5ed", text: "#10130f" },
+  { id: "orange", primary: "#ff6b2c", secondary: "#7d2914", outline: "#fff4ed", text: "#17100b" },
+  { id: "blue", primary: "#5e8fff", secondary: "#253d8a", outline: "#edf3ff", text: "#0c1426" },
+  { id: "violet", primary: "#ba79ff", secondary: "#532682", outline: "#fbf0ff", text: "#180c24" },
+];
+const teamLogoStyleOptions: Array<{ id: TeamLogoStyle; en: string; mm: string }> = [
+  { id: "shield", en: "Shield", mm: "ဒိုင်းပုံ" },
+  { id: "round", en: "Round", mm: "စက်ဝိုင်း" },
+  { id: "stripes", en: "Stripes", mm: "အစင်း" },
+];
 const availabilityOptions: Array<{ id: AvailabilitySlot; en: string; mm: string }> = [
   { id: "flexible", en: "Flexible", mm: "အချိန်ညှိနိုင်သည်" },
   { id: "weekdays", en: "Weekdays", mm: "ရုံးဖွင့်ရက်များ" },
@@ -176,6 +200,87 @@ function normaliseAvailabilitySlots(slots: string[] | null | undefined): Availab
     .map((slot) => legacyAvailabilityMap[slot as LegacyAvailabilitySlot] ?? slot)
     .filter((slot): slot is AvailabilitySlot => supported.has(slot as AvailabilitySlot));
   return [...new Set(normalised)].length ? [...new Set(normalised)] : ["flexible"];
+}
+
+function teamInitials(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const source = words.length > 1 ? `${words[0][0] ?? ""}${words[1][0] ?? ""}` : words[0] ?? "KG";
+  return Array.from(source).slice(0, 2).join("").toLocaleUpperCase() || "KG";
+}
+
+function traceCrestShape(context: CanvasRenderingContext2D, style: TeamLogoStyle, size: number) {
+  const inset = 42;
+  if (style === "round") {
+    context.beginPath();
+    context.arc(size / 2, size / 2, size / 2 - inset, 0, Math.PI * 2);
+    return;
+  }
+
+  if (style === "shield") {
+    context.beginPath();
+    context.moveTo(95, 55);
+    context.lineTo(size - 95, 55);
+    context.lineTo(size - 95, 276);
+    context.bezierCurveTo(size - 95, 366, size - 168, 424, size / 2, size - 44);
+    context.bezierCurveTo(168, 424, 95, 366, 95, 276);
+    context.closePath();
+    return;
+  }
+
+  const radius = 68;
+  context.beginPath();
+  context.moveTo(inset + radius, inset);
+  context.lineTo(size - inset - radius, inset);
+  context.quadraticCurveTo(size - inset, inset, size - inset, inset + radius);
+  context.lineTo(size - inset, size - inset - radius);
+  context.quadraticCurveTo(size - inset, size - inset, size - inset - radius, size - inset);
+  context.lineTo(inset + radius, size - inset);
+  context.quadraticCurveTo(inset, size - inset, inset, size - inset - radius);
+  context.lineTo(inset, inset + radius);
+  context.quadraticCurveTo(inset, inset, inset + radius, inset);
+  context.closePath();
+}
+
+async function createGeneratedTeamCrest(name: string, style: TeamLogoStyle, palette: TeamLogoPalette) {
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not create the team crest.");
+
+  context.fillStyle = "#11150f";
+  context.fillRect(0, 0, size, size);
+  context.save();
+  traceCrestShape(context, style, size);
+  context.clip();
+  context.fillStyle = palette.primary;
+  context.fillRect(0, 0, size, size);
+  context.save();
+  context.translate(size / 2, size / 2);
+  context.rotate(-Math.PI / 5);
+  context.globalAlpha = 0.82;
+  context.fillStyle = palette.secondary;
+  for (let position = -size; position < size * 1.5; position += 104) {
+    context.fillRect(position, -size, 44, size * 2);
+  }
+  context.restore();
+  context.restore();
+
+  traceCrestShape(context, style, size);
+  context.strokeStyle = palette.outline;
+  context.lineWidth = 18;
+  context.stroke();
+  context.fillStyle = palette.text;
+  context.font = `900 ${style === "round" ? 148 : 158}px Arial Black, Arial, sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(teamInitials(name), size / 2, style === "shield" ? 242 : size / 2 + 2);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((nextBlob) => nextBlob ? resolve(nextBlob) : reject(new Error("Could not export the team crest.")), "image/png");
+  });
+  return new File([blob], `team-crest-${Date.now()}.png`, { type: "image/png" });
 }
 
 const myanmarCopy: Record<string, string> = {
@@ -457,6 +562,10 @@ export default function Home() {
   const [teamModalMode, setTeamModalMode] = useState<"create" | "edit">("create");
   const [teamForm, setTeamForm] = useState<TeamForm>(defaultTeamForm);
   const [teamLogoFile, setTeamLogoFile] = useState<File | null>(null);
+  const [teamLogoStyle, setTeamLogoStyle] = useState<TeamLogoStyle>("shield");
+  const [teamLogoPaletteId, setTeamLogoPaletteId] = useState<TeamLogoPalette["id"]>("lime");
+  const [teamLogoSource, setTeamLogoSource] = useState<TeamLogoSource>(null);
+  const [teamLogoPreviewUrl, setTeamLogoPreviewUrl] = useState("");
   const [teamBusy, setTeamBusy] = useState(false);
   const [teamError, setTeamError] = useState("");
   const [inviteLink, setInviteLink] = useState("");
@@ -465,6 +574,7 @@ export default function Home() {
   const [sharedJoinRequested, setSharedJoinRequested] = useState(false);
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
   const copy = (english: string, myanmar: string) => (language === "MM" ? myanmar : english);
+  const selectedTeamLogoPalette = teamLogoPalettes.find((palette) => palette.id === teamLogoPaletteId) ?? teamLogoPalettes[0];
   const availabilityLabel = (slot: AvailabilitySlot) => {
     const option = availabilityOptions.find((item) => item.id === slot);
     return option ? copy(option.en, option.mm) : slot;
@@ -684,6 +794,37 @@ export default function Home() {
     return supabase.storage.from("team-logos").getPublicUrl(path).data.publicUrl;
   }
 
+  function stageTeamLogo(file: File | null, source: TeamLogoSource) {
+    setTeamLogoFile(file);
+    setTeamLogoSource(source);
+    setTeamLogoPreviewUrl(source === "upload" && file ? URL.createObjectURL(file) : "");
+  }
+
+  function resetTeamCrestEditor() {
+    if (teamLogoSource || teamLogoPreviewUrl) stageTeamLogo(null, null);
+  }
+
+  function chooseTeamLogoStyle(style: TeamLogoStyle) {
+    setTeamLogoStyle(style);
+    resetTeamCrestEditor();
+  }
+
+  function chooseTeamLogoPalette(paletteId: TeamLogoPalette["id"]) {
+    setTeamLogoPaletteId(paletteId);
+    resetTeamCrestEditor();
+  }
+
+  async function useGeneratedTeamCrest() {
+    try {
+      const crest = await createGeneratedTeamCrest(teamForm.name, teamLogoStyle, selectedTeamLogoPalette);
+      stageTeamLogo(crest, "generated");
+      setTeamError("");
+      notify(copy("Generated crest ready. Save the team to apply it.", "ဖန်တီးထားသော တံဆိပ် အဆင်သင့်ဖြစ်ပါပြီ။ အသင်းကို သိမ်းဆည်းပြီး အသုံးပြုပါ။"));
+    } catch (error) {
+      setTeamError(error instanceof Error ? error.message : copy("Could not create the team crest.", "အသင်းတံဆိပ် ဖန်တီး၍မရပါ။"));
+    }
+  }
+
   function normalizeTeam(value: unknown): Team | null {
     const team = (Array.isArray(value) ? value[0] : value) as Team | null;
     return team?.id ? team : null;
@@ -707,7 +848,7 @@ export default function Home() {
     setTeamsLoading(true);
     const { data, error } = await supabase
       .from("team_members")
-      .select("team_id,role,team:teams!team_members_team_id_fkey(id,team_code,name,captain_id,location_id,logo_path,skill_level,looking_for_players,status,created_at)")
+      .select("team_id,role,team:teams!team_members_team_id_fkey(id,team_code,name,captain_id,location_id,logo_path,description,skill_level,looking_for_players,status,created_at)")
       .eq("user_id", currentUser.id)
       .eq("status", "active")
       .order("joined_at", { ascending: true });
@@ -813,7 +954,7 @@ export default function Home() {
   async function loadSharedTeam(teamCode: string) {
     const { data, error } = await supabase
       .from("teams")
-      .select("id,team_code,name,captain_id,location_id,logo_path,skill_level,looking_for_players,status,created_at")
+      .select("id,team_code,name,captain_id,location_id,logo_path,description,skill_level,looking_for_players,status,created_at")
       .eq("team_code", teamCode)
       .eq("status", "active")
       .maybeSingle();
@@ -856,6 +997,10 @@ export default function Home() {
   useEffect(() => {
     if (sharedTeamCode) loadSharedTeam(sharedTeamCode);
   }, [sharedTeamCode]);
+
+  useEffect(() => () => {
+    if (teamLogoPreviewUrl) URL.revokeObjectURL(teamLogoPreviewUrl);
+  }, [teamLogoPreviewUrl]);
 
   function notify(message: string) {
     setToast(message);
@@ -943,6 +1088,7 @@ export default function Home() {
 
   function formatTeamError(message: string) {
     const teamErrors: Record<string, [string, string]> = {
+      team_description_too_long: ["Team description must be 400 characters or fewer.", "အသင်းအကြောင်းသည် စာလုံးရေ ၄၀၀ ထက် မပိုရပါ။"],
       profile_required: ["Complete your player profile before creating a team.", "အသင်းမဖန်တီးမီ ကစားသမားအချက်အလက်ကို အရင်ဖြည့်ပါ။"],
       invalid_location: ["Choose a valid township.", "မှန်ကန်သော မြို့နယ်ကို ရွေးပါ။"],
       invalid_skill_level: ["Choose a valid skill level.", "မှန်ကန်သော ကစားအဆင့်ကို ရွေးပါ။"],
@@ -967,7 +1113,9 @@ export default function Home() {
     const defaultLocation = locations.find((location) => location.region === "Yangon" && location.township === "Thingangyun") ?? locations[0];
     const teamLocation = team?.location_id ? locations.find((location) => location.id === team.location_id) : null;
     setTeamModalMode(mode);
-    setTeamLogoFile(null);
+    stageTeamLogo(null, null);
+    setTeamLogoStyle("shield");
+    setTeamLogoPaletteId("lime");
     setTeamError("");
     setInviteLink("");
     setTeamForm(mode === "edit" && team ? {
@@ -976,6 +1124,7 @@ export default function Home() {
       region: teamLocation?.region ?? defaultLocation?.region ?? "Yangon",
       district: teamLocation?.district ?? defaultLocation?.district ?? "",
       area: teamLocation?.township ?? defaultLocation?.township ?? "",
+      description: team.description ?? "",
       skill_level: team.skill_level ?? "Intermediate",
       looking_for_players: team.looking_for_players,
     } : {
@@ -1025,27 +1174,32 @@ export default function Home() {
       let logoPath = selectedTeam?.logo_path ?? null;
 
       if (teamModalMode === "create") {
-        const { data, error } = await supabase.rpc("rpc_create_team_v2", {
+        const { data, error } = await supabase.rpc("rpc_create_team_v3", {
           p_name: teamForm.name.trim(),
           p_location_id: teamForm.location_id,
           p_skill_level: teamForm.skill_level,
           p_looking_for_players: teamForm.looking_for_players,
+          p_description: teamForm.description.trim(),
         });
         if (error || !data) throw error ?? new Error("Could not create team.");
         teamId = String(data);
       }
 
       if (!teamId) throw new Error("Team not found.");
-      if (teamLogoFile) logoPath = await uploadTeamLogo(teamId, teamLogoFile);
+      const logoToUpload = teamLogoFile ?? (teamModalMode === "create"
+        ? await createGeneratedTeamCrest(teamForm.name, teamLogoStyle, selectedTeamLogoPalette)
+        : null);
+      if (logoToUpload) logoPath = await uploadTeamLogo(teamId, logoToUpload);
 
       if (teamModalMode === "edit" || logoPath) {
-        const { error } = await supabase.rpc("rpc_update_team", {
+        const { error } = await supabase.rpc("rpc_update_team_v2", {
           p_team_id: teamId,
           p_name: teamForm.name.trim(),
           p_location_id: teamForm.location_id,
           p_skill_level: teamForm.skill_level,
           p_looking_for_players: teamForm.looking_for_players,
           p_logo_path: logoPath,
+          p_description: teamForm.description.trim(),
         });
         if (error) throw error;
       }
@@ -1065,13 +1219,14 @@ export default function Home() {
     if (!user || !selectedTeam) return;
     setTeamBusy(true);
     setTeamError("");
-    const { error } = await supabase.rpc("rpc_update_team", {
+    const { error } = await supabase.rpc("rpc_update_team_v2", {
       p_team_id: selectedTeam.id,
       p_name: selectedTeam.name,
       p_location_id: selectedTeam.location_id,
       p_skill_level: selectedTeam.skill_level ?? "Intermediate",
       p_looking_for_players: nextLookingForPlayers,
       p_logo_path: selectedTeam.logo_path,
+      p_description: selectedTeam.description,
     });
     setTeamBusy(false);
 
@@ -1618,6 +1773,7 @@ export default function Home() {
               <div>
                 <span>{copy("TEAM INVITATION", "အသင်းဖိတ်ခေါ်မှု")}</span>
                 <h2>{sharedTeam.name}</h2>
+                {sharedTeam.description && <p className="team-description">{sharedTeam.description}</p>}
                 <p>{user ? copy("Use this shared link to request a place. A captain or co-captain will confirm your roster spot.", "ဤမျှဝေထားသောလင့်ခ်မှ အသင်းဝင်ခွင့်တောင်းနိုင်ပါသည်။ အသင်းခေါင်းဆောင် သို့မဟုတ် တွဲဖက်ခေါင်းဆောင်က အတည်ပြုပါမည်။") : copy("Sign in to request a place on this team.", "ဤအသင်းသို့ ဝင်ခွင့်တောင်းရန် အကောင့်ဝင်ပါ။")}</p>
               </div>
               <button className="primary-cta compact" disabled={teamBusy || sharedJoinRequested} onClick={user ? requestToJoinSharedTeam : () => openAuth("signin")}>{sharedJoinRequested ? copy("REQUEST SENT", "တောင်းဆိုပြီးပါပြီ") : user ? copy("REQUEST TO JOIN", "အသင်းဝင်ခွင့်တောင်းမည်") : copy("SIGN IN TO JOIN", "အကောင့်ဝင်မည်")}</button>
@@ -1654,6 +1810,7 @@ export default function Home() {
                 <div>
                   <span>{selectedTeam.looking_for_players ? copy("LOOKING FOR PLAYERS", "ကစားသမားရှာနေသည်") : copy("TEAM READY", "အသင်းအဆင်သင့်")}</span>
                   <h2>{selectedTeam.name}</h2>
+                  {selectedTeam.description && <p className="team-description">{selectedTeam.description}</p>}
                   <p>{[selectedTeam.skill_level ?? copy("Skill not set", "အဆင့်မသတ်မှတ်ရသေး"), selectedTeamLocation?.township ?? copy("Township not set", "မြို့နယ်မသတ်မှတ်ရသေး"), `${teamMembers.length} ${copy("active players", "အသင်းဝင်")}`].join(" · ")}</p>
                 </div>
                 <div className="team-card-actions">
@@ -1835,9 +1992,39 @@ export default function Home() {
             <span className="section-kicker">{teamModalMode === "create" ? copy("NEW SQUAD", "အသင်းအသစ်") : copy("TEAM SETTINGS", "အသင်းအချက်အလက်")}</span>
             <h2 id="team-modal-title">{teamModalMode === "create" ? copy("CREATE TEAM", "အသင်းဖန်တီးမည်") : copy("EDIT TEAM", "အသင်းပြင်မည်")}</h2>
             <p>{copy("Your name, township, skill level, and recruiting status make this team useful from day one.", "အသင်းအမည်၊ မြို့နယ်၊ ကစားအဆင့်နှင့် ကစားသမားရှာဖွေမှု အခြေအနေတို့ကို ဖြည့်သွင်းပါ။")}</p>
-            <form className="team-form" onSubmit={submitTeam}>
+            <form className="team-form" onSubmit={submitTeam} onInputCapture={(event) => {
+              const input = event.target as HTMLInputElement;
+              if (input.type === "text" && teamLogoSource === "generated") stageTeamLogo(null, null);
+            }}>
               <label className="wide">{copy("TEAM NAME", "အသင်းအမည်")}<input required minLength={2} value={teamForm.name} onChange={(event) => setTeamForm((current) => ({ ...current, name: event.target.value }))} placeholder={copy("e.g. Yangon United Five", "ဥပမာ - Yangon United Five")} /></label>
-              <div className="team-logo-upload wide">
+              <label className="team-description-field wide">
+                {copy("TEAM DESCRIPTION", "အသင်းအကြောင်း")}
+                <textarea maxLength={400} rows={4} value={teamForm.description} onChange={(event) => setTeamForm((current) => ({ ...current, description: event.target.value }))} placeholder={copy("Tell players about your team’s style, pace, and who you want to play with.", "အသင်း၏ ကစားပုံ၊ စိတ်ဓာတ်နှင့် အတူကစားလိုသူများအကြောင်း ရေးပါ။")} />
+                <small>{teamForm.description.length}/400 {copy("characters", "စာလုံး")}</small>
+              </label>
+              <div className="team-logo-studio wide">
+                <div className={`team-logo-studio-preview ${teamLogoStyle}`} style={{
+                  background: teamLogoStyle === "stripes"
+                    ? `repeating-linear-gradient(135deg, ${selectedTeamLogoPalette.primary} 0 32px, ${selectedTeamLogoPalette.secondary} 32px 58px)`
+                    : `linear-gradient(145deg, ${selectedTeamLogoPalette.primary} 0 58%, ${selectedTeamLogoPalette.secondary} 59% 100%)`,
+                  borderColor: selectedTeamLogoPalette.outline,
+                  color: selectedTeamLogoPalette.text,
+                }}>
+                  {teamLogoSource === "upload" && teamLogoPreviewUrl ? <img src={teamLogoPreviewUrl} alt={copy("New team logo preview", "အသင်းလိုဂို အစမ်းမြင်ကွင်း")} /> : <span>{teamInitials(teamForm.name)}</span>}
+                </div>
+                <div className="team-logo-studio-controls">
+                  <div><b>{copy("CREATE YOUR CREST", "သင့်အသင်းတံဆိပ် ဖန်တီးပါ")}</b><small>{copy("Choose a shape and colors. We make a real PNG that saves with your team.", "ပုံစံနှင့် အရောင်ကို ရွေးပါ။ အသင်းနှင့်အတူ သိမ်းဆည်းမည့် PNG တံဆိပ်အစစ်ကို ဖန်တီးပေးပါမည်။")}</small></div>
+                  <div className="crest-style-picker" aria-label={copy("Crest style", "တံဆိပ်ပုံစံ")}>
+                    {teamLogoStyleOptions.map((option) => <button type="button" key={option.id} className={teamLogoStyle === option.id ? "active" : ""} onClick={() => chooseTeamLogoStyle(option.id)}>{copy(option.en, option.mm)}</button>)}
+                  </div>
+                  <div className="crest-palette-picker" aria-label={copy("Crest colors", "တံဆိပ်အရောင်")}>{teamLogoPalettes.map((palette) => <button type="button" key={palette.id} className={teamLogoPaletteId === palette.id ? "active" : ""} style={{ background: palette.primary, borderColor: palette.outline }} aria-label={copy(`${palette.id} crest color`, `${palette.id} တံဆိပ်အရောင်`)} onClick={() => chooseTeamLogoPalette(palette.id)} />)}</div>
+                  <div className="crest-studio-actions"><button type="button" onClick={useGeneratedTeamCrest}>{copy("USE THIS CREST", "ဤတံဆိပ်ကို သုံးမည်")}</button><small>{teamLogoSource === "generated" ? copy("Generated crest ready. Save the team to apply it.", "ဖန်တီးထားသော တံဆိပ် အဆင်သင့်ဖြစ်ပါပြီ။ အသင်းကို သိမ်းဆည်းပြီး အသုံးပြုပါ။") : teamLogoSource === "upload" ? copy("New logo upload ready. Save the team to apply it.", "လိုဂိုအသစ် အဆင်သင့်ဖြစ်ပါပြီ။ အသင်းကို သိမ်းဆည်းပြီး အသုံးပြုပါ။") : teamModalMode === "create" ? copy("A generated crest will be saved automatically when you create the team.", "အသင်းဖန်တီးသည့်အခါ အလိုအလျောက် ဖန်တီးထားသောတံဆိပ်ကို သိမ်းဆည်းပေးပါမည်။") : copy("Choose a design, or upload your own logo below.", "တံဆိပ်ဒီဇိုင်းရွေးပါ၊ သို့မဟုတ် အောက်တွင် ကိုယ်ပိုင်လိုဂို တင်ပါ။")}</small></div>
+                </div>
+              </div>
+              <div className="team-logo-upload wide" onChangeCapture={(event) => {
+                const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+                if (file) stageTeamLogo(file, "upload");
+              }}>
                 <div className="team-crest form-crest">{teamLogoFile ? teamLogoFile.name.slice(0, 2).toUpperCase() : selectedTeam?.logo_path ? <img src={getTeamLogoUrl(selectedTeam.logo_path)} alt="" /> : (teamForm.name.slice(0, 2).toUpperCase() || "KG")}</div>
                 <div><b>{copy("TEAM LOGO", "အသင်းလိုဂို")}</b><small>{copy("Upload a real image file — PNG, JPG, WebP or GIF, up to 5MB.", "PNG၊ JPG၊ WebP သို့မဟုတ် GIF ကို ၅MB အထိ တင်နိုင်ပါသည်။")}</small></div>
                 <label className="upload-button">{teamLogoFile ? copy("CHANGE LOGO", "လိုဂိုပြောင်းမည်") : copy("UPLOAD LOGO", "လိုဂိုတင်မည်")}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(event) => setTeamLogoFile(event.target.files?.[0] ?? null)} /></label>

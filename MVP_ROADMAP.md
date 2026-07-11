@@ -52,6 +52,8 @@ Primary home-screen action: **Find a match near you.**
 
 - `[x]` Create a team with name
 - `[x]` Team logo upload
+- `[x]` Interactive generated team crest studio
+- `[x]` Public team description
 - `[x]` Home township from MIMU location metadata
 - `[x]` Team skill level
 - `[x]` Invite players using a shareable request link
