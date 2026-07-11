@@ -18,6 +18,8 @@ type Match = {
   venueId: string;
   venue: string;
   area: string;
+  latitude: number;
+  longitude: number;
   startsAt: string;
   date: string;
   time: string;
@@ -45,6 +47,8 @@ type LocationOption = {
   district: string;
   township: string;
   pcode: string;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 type PlayerProfile = {
@@ -485,6 +489,8 @@ const starterMatches: Match[] = [
     venueId: "thuwunna",
     venue: "Thuwunna Futsal Arena",
     area: "Thingangyun",
+    latitude: 16.8218,
+    longitude: 96.1866,
     startsAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
     date: "Today",
     time: "7:00 PM",
@@ -505,6 +511,8 @@ const starterMatches: Match[] = [
     venueId: "hlaing",
     venue: "Hlaing Indoor Court",
     area: "Hlaing",
+    latitude: 16.8486,
+    longitude: 96.1325,
     startsAt: new Date(Date.now() + 27 * 60 * 60 * 1000).toISOString(),
     date: "Tomorrow",
     time: "6:30 PM",
@@ -525,6 +533,8 @@ const starterMatches: Match[] = [
     venueId: "sanchaung",
     venue: "Sanchaung Sports Hub",
     area: "Sanchaung",
+    latitude: 16.8164,
+    longitude: 96.1378,
     startsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
     date: "Saturday",
     time: "8:00 PM",
@@ -583,10 +593,35 @@ function isDatabaseUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-function mapUrl(venue: Venue) {
-  const pad = 0.014;
-  const bbox = `${venue.lng - pad},${venue.lat - pad},${venue.lng + pad},${venue.lat + pad}`;
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${venue.lat}%2C${venue.lng}`;
+type MapBounds = { minLat: number; maxLat: number; minLng: number; maxLng: number };
+
+function getMapBounds(matches: Match[]): MapBounds {
+  const points = matches.filter((match) => Number.isFinite(match.latitude) && Number.isFinite(match.longitude));
+  if (!points.length) return { minLat: 16.76, maxLat: 16.9, minLng: 96.08, maxLng: 96.23 };
+  const latitudes = points.map((match) => match.latitude);
+  const longitudes = points.map((match) => match.longitude);
+  const latRange = Math.max(Math.max(...latitudes) - Math.min(...latitudes), 0.012);
+  const lngRange = Math.max(Math.max(...longitudes) - Math.min(...longitudes), 0.012);
+  const latPad = latRange * 0.35;
+  const lngPad = lngRange * 0.35;
+  return {
+    minLat: Math.min(...latitudes) - latPad,
+    maxLat: Math.max(...latitudes) + latPad,
+    minLng: Math.min(...longitudes) - lngPad,
+    maxLng: Math.max(...longitudes) + lngPad,
+  };
+}
+
+function mapUrlForBounds(bounds: MapBounds) {
+  const bbox = `${bounds.minLng},${bounds.minLat},${bounds.maxLng},${bounds.maxLat}`;
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik`;
+}
+
+function mapMarkerPosition(match: Match, bounds: MapBounds, index: number) {
+  const horizontal = ((match.longitude - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * 100;
+  const vertical = ((bounds.maxLat - match.latitude) / (bounds.maxLat - bounds.minLat)) * 100;
+  const offset = (index % 3 - 1) * 10;
+  return { left: `calc(${Math.max(4, Math.min(96, horizontal))}% + ${offset}px)`, top: `calc(${Math.max(5, Math.min(95, vertical))}% + ${offset}px)` };
 }
 
 export default function Home() {
@@ -600,6 +635,7 @@ export default function Home() {
   const [matches, setMatches] = useState<Match[]>([]);
   const [matchesLoading, setMatchesLoading] = useState(true);
   const [selectedVenueId, setSelectedVenueId] = useState("thuwunna");
+  const [selectedMapMatchId, setSelectedMapMatchId] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [activeTab, setActiveTab] = useState("explore");
   const [matchSearch, setMatchSearch] = useState("");
@@ -751,7 +787,7 @@ export default function Home() {
     async function loadLocations() {
       const { data } = await supabase
         .from("locations")
-        .select("id,region,district,township,pcode")
+        .select("id,region,district,township,pcode,latitude,longitude")
         .order("region", { ascending: true })
         .order("district", { ascending: true })
         .order("township", { ascending: true });
@@ -782,7 +818,7 @@ export default function Home() {
     async function loadMatches() {
       const { data, error } = await supabase
         .from("matches")
-        .select("id,status,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name)")
+        .select("id,status,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name),match_location:locations!matches_location_id_fkey(latitude,longitude)")
         .in("status", ["open", "scheduled"])
         .gte("starts_at", new Date().toISOString())
         .order("starts_at", { ascending: true })
@@ -807,6 +843,10 @@ export default function Home() {
         const team = Array.isArray(teamValue)
           ? (teamValue[0] as { name?: string } | undefined)
           : (teamValue as { name?: string } | null);
+        const locationValue = row.match_location as unknown;
+        const matchLocation = Array.isArray(locationValue)
+          ? (locationValue[0] as { latitude?: number | string | null; longitude?: number | string | null } | undefined)
+          : (locationValue as { latitude?: number | string | null; longitude?: number | string | null } | null);
         const startsAt = new Date(String(row.starts_at));
         const date = new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
           weekday: "short",
@@ -821,6 +861,7 @@ export default function Home() {
         }).format(startsAt);
         const normalizedArea = String(row.area ?? "Thingangyun");
         const venueId = normalizedArea === "Hlaing" ? "hlaing" : normalizedArea === "Sanchaung" ? "sanchaung" : "thuwunna";
+        const mappedVenue = venues.find((venue) => venue.id === venueId) ?? venues[0];
         const teamName = team?.name ?? (language === "MM" ? "ဒေသခံအသင်း" : "Local team");
         const playerSlots = Number(row.open_player_slots ?? 0);
         const teamSlots = Number(row.open_team_slots ?? 0);
@@ -841,6 +882,8 @@ export default function Home() {
           venueId,
           venue: String(row.venue),
           area: normalizedArea,
+          latitude: Number(matchLocation?.latitude ?? mappedVenue.lat),
+          longitude: Number(matchLocation?.longitude ?? mappedVenue.lng),
           startsAt: String(row.starts_at),
           date,
           time,
@@ -909,6 +952,12 @@ export default function Home() {
     },
     [costFilter, dateFilter, level, matchSearch, matches, slotFilter],
   );
+  const mapMatches = useMemo(
+    () => filteredMatches.filter((match) => Number.isFinite(match.latitude) && Number.isFinite(match.longitude)),
+    [filteredMatches],
+  );
+  const mapBounds = useMemo(() => getMapBounds(mapMatches), [mapMatches]);
+  const focusedMapMatch = mapMatches.find((match) => match.id === selectedMapMatchId) ?? mapMatches[0] ?? null;
   const regionOptions = useMemo(() => Array.from(new Set(locations.map((location) => location.region))), [locations]);
   const districtOptions = useMemo(
     () => Array.from(new Set(locations.filter((location) => location.region === profileForm.region).map((location) => location.district))),
@@ -1910,6 +1959,8 @@ export default function Home() {
       venueId,
       venue: matchForm.venue.trim(),
       area: location?.township ?? matchForm.area,
+      latitude: Number(location?.latitude ?? selectedVenue.lat),
+      longitude: Number(location?.longitude ?? selectedVenue.lng),
       startsAt: startsAt.toISOString(),
       date: formattedDate,
       time: formattedTime,
@@ -1955,6 +2006,12 @@ export default function Home() {
     }
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function focusMatchOnMap(match: Match, openRoom = false) {
+    setSelectedMapMatchId(match.id);
+    setSelectedVenueId(match.venueId);
+    if (openRoom) setSelectedMatch(match);
   }
 
   return (
@@ -2103,7 +2160,7 @@ export default function Home() {
                   const saved = savedMatchIds.includes(match.id);
                   return (
                     <article className={`match-card ${match.accent}`} key={match.id}>
-                      <button className="card-main" onClick={() => { setSelectedMatch(match); setSelectedVenueId(match.venueId); }}>
+                      <button className="card-main" onClick={() => focusMatchOnMap(match, true)}>
                         <div className="date-block"><b>{t(match.date)}</b><span>{match.time}</span></div>
                         <div className="match-info">
                           <div className="match-tags">
@@ -2135,30 +2192,19 @@ export default function Home() {
 
               <aside className="map-panel">
                 <div className="map-head">
-                  <div><span>{t("LIVE MAP")}</span><b>{t(selectedVenue.name)}</b></div>
+                  <div><span>{copy("FILTERED MATCH MAP", "စစ်ထုတ်ထားသော ပွဲမြေပုံ")}</span><b>{copy(`${mapMatches.length} open ${mapMatches.length === 1 ? "match" : "matches"}`, `${mapMatches.length} ပွဲ ဖွင့်ထားသည်`)}</b></div>
                   <span className="powered">OpenStreetMap</span>
                 </div>
-                <iframe
-                  key={selectedVenue.id}
-                  src={mapUrl(selectedVenue)}
-                  title={language === "MM" ? `${t(selectedVenue.name)} မြေပုံ` : `Map showing ${selectedVenue.name}`}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="venue-selector">
-                  {venues.map((venue, index) => (
-                    <button
-                      className={selectedVenueId === venue.id ? "active" : ""}
-                      key={venue.id}
-                      onClick={() => setSelectedVenueId(venue.id)}
-                    >
-                      <span>{index + 1}</span><b>{t(venue.area)}</b>
-                    </button>
-                  ))}
+                <div className="map-canvas compact-map-canvas">
+                  {mapMatches.length ? <>
+                    <iframe key={mapUrlForBounds(mapBounds)} src={mapUrlForBounds(mapBounds)} title={copy("Map of filtered matches", "စစ်ထုတ်ထားသော ပွဲမြေပုံ")} loading="lazy" referrerPolicy="no-referrer" />
+                    <div className="match-map-markers" aria-label={copy("Match locations", "ပွဲတည်နေရာများ")}>
+                      {mapMatches.map((match, index) => <button key={match.id} className={focusedMapMatch?.id === match.id ? "active" : ""} style={mapMarkerPosition(match, mapBounds, index)} onClick={() => focusMatchOnMap(match, true)} aria-label={copy(`Open ${match.title}`, `${match.title} ဖွင့်ရန်`)}><span>{index + 1}</span></button>)}
+                    </div>
+                  </> : <div className="map-no-results">{copy("No matches match these filters.", "ဤစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိသေးပါ။")}</div>}
                 </div>
                 <div className="selected-venue">
-                  <div><small>{t("SELECTED VENUE")}</small><b>{t(selectedVenue.name)}</b><span>{t(selectedVenue.address)}</span></div>
-                  <a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">{t("DIRECTIONS")} ↗</a>
+                  {focusedMapMatch ? <><div><small>{copy("SELECTED MATCH", "ရွေးထားသောပွဲ")}</small><b>{t(focusedMapMatch.title)}</b><span>{t(focusedMapMatch.venue)} · {t(focusedMapMatch.area)}</span></div><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("VIEW MATCH", "ပွဲကြည့်ရန်")} →</button></> : <div><small>{copy("MATCH MAP", "ပွဲမြေပုံ")}</small><b>{copy("No matching games", "ကိုက်ညီသောပွဲမရှိ")}</b></div>}
                 </div>
               </aside>
             </div>
@@ -2174,18 +2220,20 @@ export default function Home() {
 
       {activeTab === "map" && (
         <section className="standalone-view map-view">
-          <div className="view-intro"><span>{t("YANGON VENUES")}</span><h1>{t("FIND YOUR COURT")}</h1><p>{t("Browse verified futsal venues and see open games nearby.")}</p></div>
+          <div className="view-intro"><span>{copy("DISCOVER MATCHES", "ပွဲများရှာဖွေရန်")}</span><h1>{copy("MATCH MAP", "ပွဲမြေပုံ")}</h1><p>{copy("The map and list use the same active filters. Choose any pin to open its match room.", "မြေပုံနှင့် စာရင်းသည် တူညီသော စစ်ထုတ်မှုများကို အသုံးပြုပါသည်။ ပွဲခန်းဖွင့်ရန် ပင်တံတစ်ခုကို ရွေးပါ။")}</p></div>
           <div className="full-map-layout">
-            <div className="venue-list">
-              {venues.map((venue, index) => (
-                <button className={selectedVenueId === venue.id ? "active" : ""} key={venue.id} onClick={() => setSelectedVenueId(venue.id)}>
-                  <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(venue.name)}</b><small>{t(venue.address)}</small></div><em>→</em>
+            <div className="venue-list match-map-list">
+              {mapMatches.length ? mapMatches.map((match, index) => (
+                <button className={focusedMapMatch?.id === match.id ? "active" : ""} key={match.id} onClick={() => focusMatchOnMap(match, true)}>
+                  <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(match.title)}</b><small>{t(match.venue)} · {t(match.area)}</small></div><em>→</em>
                 </button>
-              ))}
+              )) : <div className="map-list-empty">{copy("No matches match the current filters.", "လက်ရှိစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိပါ။")}</div>}
             </div>
             <div className="map-large">
-              <iframe key={selectedVenue.id} src={mapUrl(selectedVenue)} title={language === "MM" ? `${t(selectedVenue.name)} အပြန်အလှန်အသုံးပြုနိုင်သောမြေပုံ` : `Interactive map of ${selectedVenue.name}`} referrerPolicy="no-referrer" />
-              <div className="map-floating-card"><span>{t(selectedVenue.area)}</span><b>{t(selectedVenue.name)}</b><small>{language === "MM" ? `ယနေ့ ပွဲ ${matches.filter((match) => match.venueId === selectedVenue.id).length} ပွဲရှိသည်` : `${matches.filter((match) => match.venueId === selectedVenue.id).length} open match today`}</small><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a></div>
+              <div className="map-canvas large-map-canvas">
+                {mapMatches.length ? <><iframe key={mapUrlForBounds(mapBounds)} src={mapUrlForBounds(mapBounds)} title={copy("Interactive map of filtered matches", "စစ်ထုတ်ထားသော ပွဲများ၏ မြေပုံ")} referrerPolicy="no-referrer" /><div className="match-map-markers">{mapMatches.map((match, index) => <button key={match.id} className={focusedMapMatch?.id === match.id ? "active" : ""} style={mapMarkerPosition(match, mapBounds, index)} onClick={() => focusMatchOnMap(match, true)} aria-label={copy(`Open ${match.title}`, `${match.title} ဖွင့်ရန်`)}><span>{index + 1}</span></button>)}</div></> : <div className="map-no-results">{copy("Adjust your filters to see matches on the map.", "မြေပုံတွင် ပွဲများကြည့်ရန် စစ်ထုတ်မှုများကို ပြင်ပါ။")}</div>}
+              </div>
+              {focusedMapMatch && <div className="map-floating-card"><span>{t(focusedMapMatch.area)}</span><b>{t(focusedMapMatch.title)}</b><small>{t(focusedMapMatch.venue)} · {focusedMapMatch.time}</small><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("OPEN MATCH", "ပွဲဖွင့်ရန်")} →</button></div>}
             </div>
           </div>
         </section>
@@ -2616,7 +2664,7 @@ export default function Home() {
             <div className="room-grid"><div><span>{t("FORMAT")}</span><b>{t(selectedMatch.format)}</b></div><div><span>{t("LEVEL")}</span><b>{t(selectedMatch.level)}</b></div><div><span>{t("FEE")}</span><b>{t(selectedMatch.fee)}</b></div></div>
             <div className="room-roster"><div><span>MT</span><b>{t(selectedMatch.organizer)}</b><small>{t("Organizer")} ✓</small></div><div><span>AK</span><b>{language === "MM" ? "အောင်ကို" : "Aung Ko"}</b><small>{t("CONFIRMED")}</small></div><div><span>ZN</span><b>{language === "MM" ? "ဇင်ညီ" : "Zin Nyi"}</b><small>{t("CONFIRMED")}</small></div><div className="open"><span>+</span><b>{t(selectedMatch.need)}</b><small>{t("Open roster")}</small></div></div>
             <div className="room-note"><span>{t("CAPTAIN'S NOTE")}</span><p>{t("Arrive 15 minutes early. Bring a dark jersey and indoor shoes.")}</p></div>
-            <div className="room-actions"><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedVenue.lat},${selectedVenue.lng}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a><button className="room-secondary" onClick={() => toggleSaveMatch(selectedMatch)}>{savedMatchIds.includes(selectedMatch.id) ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button><button className="room-secondary" onClick={() => shareMatch(selectedMatch)}>↗ {copy("SHARE", "မျှဝေရန်")}</button><button onClick={() => requestSpot(selectedMatch)}>{joined.includes(selectedMatch.id) ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}</button></div>
+            <div className="room-actions"><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedMatch.latitude},${selectedMatch.longitude}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a><button className="room-secondary" onClick={() => toggleSaveMatch(selectedMatch)}>{savedMatchIds.includes(selectedMatch.id) ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button><button className="room-secondary" onClick={() => shareMatch(selectedMatch)}>↗ {copy("SHARE", "မျှဝေရန်")}</button><button onClick={() => requestSpot(selectedMatch)}>{joined.includes(selectedMatch.id) ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}</button></div>
           </section>
         </div>
       )}
