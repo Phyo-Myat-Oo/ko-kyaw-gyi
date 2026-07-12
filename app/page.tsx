@@ -3,6 +3,9 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
+import dynamic from "next/dynamic";
+
+const InteractiveMatchMap = dynamic(() => import("@/components/interactive-match-map"), { ssr: false });
 
 type Venue = {
   id: string;
@@ -593,37 +596,6 @@ function isDatabaseUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-type MapBounds = { minLat: number; maxLat: number; minLng: number; maxLng: number };
-
-function getMapBounds(matches: Match[]): MapBounds {
-  const points = matches.filter((match) => Number.isFinite(match.latitude) && Number.isFinite(match.longitude));
-  if (!points.length) return { minLat: 16.76, maxLat: 16.9, minLng: 96.08, maxLng: 96.23 };
-  const latitudes = points.map((match) => match.latitude);
-  const longitudes = points.map((match) => match.longitude);
-  const latRange = Math.max(Math.max(...latitudes) - Math.min(...latitudes), 0.012);
-  const lngRange = Math.max(Math.max(...longitudes) - Math.min(...longitudes), 0.012);
-  const latPad = latRange * 0.35;
-  const lngPad = lngRange * 0.35;
-  return {
-    minLat: Math.min(...latitudes) - latPad,
-    maxLat: Math.max(...latitudes) + latPad,
-    minLng: Math.min(...longitudes) - lngPad,
-    maxLng: Math.max(...longitudes) + lngPad,
-  };
-}
-
-function mapUrlForBounds(bounds: MapBounds) {
-  const bbox = `${bounds.minLng},${bounds.minLat},${bounds.maxLng},${bounds.maxLat}`;
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik`;
-}
-
-function mapMarkerPosition(match: Match, bounds: MapBounds, index: number) {
-  const horizontal = ((match.longitude - bounds.minLng) / (bounds.maxLng - bounds.minLng)) * 100;
-  const vertical = ((bounds.maxLat - match.latitude) / (bounds.maxLat - bounds.minLat)) * 100;
-  const offset = (index % 3 - 1) * 10;
-  return { left: `calc(${Math.max(4, Math.min(96, horizontal))}% + ${offset}px)`, top: `calc(${Math.max(5, Math.min(95, vertical))}% + ${offset}px)` };
-}
-
 export default function Home() {
   const supabase = useMemo(
     () => createBrowserClient(
@@ -956,7 +928,6 @@ export default function Home() {
     () => filteredMatches.filter((match) => Number.isFinite(match.latitude) && Number.isFinite(match.longitude)),
     [filteredMatches],
   );
-  const mapBounds = useMemo(() => getMapBounds(mapMatches), [mapMatches]);
   const focusedMapMatch = mapMatches.find((match) => match.id === selectedMapMatchId) ?? mapMatches[0] ?? null;
   const regionOptions = useMemo(() => Array.from(new Set(locations.map((location) => location.region))), [locations]);
   const districtOptions = useMemo(
@@ -2196,12 +2167,7 @@ export default function Home() {
                   <span className="powered">OpenStreetMap</span>
                 </div>
                 <div className="map-canvas compact-map-canvas">
-                  {mapMatches.length ? <>
-                    <iframe key={mapUrlForBounds(mapBounds)} src={mapUrlForBounds(mapBounds)} title={copy("Map of filtered matches", "စစ်ထုတ်ထားသော ပွဲမြေပုံ")} loading="lazy" referrerPolicy="no-referrer" />
-                    <div className="match-map-markers" aria-label={copy("Match locations", "ပွဲတည်နေရာများ")}>
-                      {mapMatches.map((match, index) => <button key={match.id} className={focusedMapMatch?.id === match.id ? "active" : ""} style={mapMarkerPosition(match, mapBounds, index)} onClick={() => focusMatchOnMap(match, true)} aria-label={copy(`Open ${match.title}`, `${match.title} ဖွင့်ရန်`)}><span>{index + 1}</span></button>)}
-                    </div>
-                  </> : <div className="map-no-results">{copy("No matches match these filters.", "ဤစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိသေးပါ။")}</div>}
+                  {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, true); }} openMatchLabel={copy("Open match", "ပွဲဖွင့်ရန်")} /> : <div className="map-no-results">{copy("No matches match these filters.", "ဤစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိသေးပါ။")}</div>}
                 </div>
                 <div className="selected-venue">
                   {focusedMapMatch ? <><div><small>{copy("SELECTED MATCH", "ရွေးထားသောပွဲ")}</small><b>{t(focusedMapMatch.title)}</b><span>{t(focusedMapMatch.venue)} · {t(focusedMapMatch.area)}</span></div><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("VIEW MATCH", "ပွဲကြည့်ရန်")} →</button></> : <div><small>{copy("MATCH MAP", "ပွဲမြေပုံ")}</small><b>{copy("No matching games", "ကိုက်ညီသောပွဲမရှိ")}</b></div>}
@@ -2231,7 +2197,7 @@ export default function Home() {
             </div>
             <div className="map-large">
               <div className="map-canvas large-map-canvas">
-                {mapMatches.length ? <><iframe key={mapUrlForBounds(mapBounds)} src={mapUrlForBounds(mapBounds)} title={copy("Interactive map of filtered matches", "စစ်ထုတ်ထားသော ပွဲများ၏ မြေပုံ")} referrerPolicy="no-referrer" /><div className="match-map-markers">{mapMatches.map((match, index) => <button key={match.id} className={focusedMapMatch?.id === match.id ? "active" : ""} style={mapMarkerPosition(match, mapBounds, index)} onClick={() => focusMatchOnMap(match, true)} aria-label={copy(`Open ${match.title}`, `${match.title} ဖွင့်ရန်`)}><span>{index + 1}</span></button>)}</div></> : <div className="map-no-results">{copy("Adjust your filters to see matches on the map.", "မြေပုံတွင် ပွဲများကြည့်ရန် စစ်ထုတ်မှုများကို ပြင်ပါ။")}</div>}
+                {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, true); }} openMatchLabel={copy("Open match", "ပွဲဖွင့်ရန်")} /> : <div className="map-no-results">{copy("Adjust your filters to see matches on the map.", "မြေပုံတွင် ပွဲများကြည့်ရန် စစ်ထုတ်မှုများကို ပြင်ပါ။")}</div>}
               </div>
               {focusedMapMatch && <div className="map-floating-card"><span>{t(focusedMapMatch.area)}</span><b>{t(focusedMapMatch.title)}</b><small>{t(focusedMapMatch.venue)} · {focusedMapMatch.time}</small><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("OPEN MATCH", "ပွဲဖွင့်ရန်")} →</button></div>}
             </div>
