@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo } from "react";
 import { CircleMarker, MapContainer, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
+import MarkerClusterGroup from "react-leaflet-cluster";
+import L from "leaflet";
 
 export type InteractiveMatchMapItem = {
   id: string;
@@ -20,6 +22,15 @@ type InteractiveMatchMapProps = {
   className?: string;
   openMatchLabel: string;
 };
+
+function createClusterIcon(cluster: L.MarkerCluster) {
+  const count = cluster.getChildCount();
+  return L.divIcon({
+    className: "match-cluster-icon",
+    html: `<span>${count}</span>`,
+    iconSize: L.point(50, 50, true),
+  });
+}
 
 function FitMatchBounds({ bounds, count }: { bounds: [number, number][]; count: number }) {
   const map = useMap();
@@ -62,33 +73,41 @@ export default function InteractiveMatchMap({ matches, focusedMatchId, onSelectM
       />
       <FitMatchBounds bounds={bounds} count={matches.length} />
       <FocusMatch match={focusedMatch} />
-      {matches.map((match, index) => {
-        const active = match.id === focusedMatchId;
-        return (
-          <CircleMarker
-            center={[match.latitude, match.longitude]}
-            eventHandlers={{ click: () => onSelectMatch(match) }}
-            key={match.id}
-            pathOptions={{
-              color: "#f3f5ec",
-              fillColor: active ? "#ff6b2c" : "#c9ff32",
-              fillOpacity: 1,
-              weight: active ? 4 : 3,
-            }}
-            radius={active ? 18 : 15}
-          >
-            <Tooltip className="match-map-number" direction="center" permanent>{index + 1}</Tooltip>
-            <Popup>
-              <div className="match-map-popup">
-                <b>{match.title}</b>
-                <span>{match.venue} · {match.area}</span>
-                <small>{match.time}</small>
-                <button type="button" onClick={() => onSelectMatch(match)}>{openMatchLabel} →</button>
-              </div>
-            </Popup>
-          </CircleMarker>
-        );
-      })}
+      <MarkerClusterGroup
+        chunkedLoading
+        iconCreateFunction={createClusterIcon}
+        maxClusterRadius={46}
+        showCoverageOnHover={false}
+        spiderfyOnMaxZoom
+      >
+        {matches.map((match, index) => {
+          const active = match.id === focusedMatchId;
+          return (
+            <CircleMarker
+              center={[match.latitude, match.longitude]}
+              eventHandlers={{ click: () => onSelectMatch(match) }}
+              key={match.id}
+              pathOptions={{
+                color: "#f3f5ec",
+                fillColor: active ? "#ff6b2c" : "#c9ff32",
+                fillOpacity: 1,
+                weight: active ? 4 : 3,
+              }}
+              radius={active ? 18 : 15}
+            >
+              <Tooltip className="match-map-number" direction="center" permanent>{index + 1}</Tooltip>
+              <Popup>
+                <div className="match-map-popup">
+                  <b>{match.title}</b>
+                  <span>{match.venue} · {match.area}</span>
+                  <small>{match.time}</small>
+                  <button type="button" onClick={() => onSelectMatch(match)}>{openMatchLabel} →</button>
+                </div>
+              </Popup>
+            </CircleMarker>
+          );
+        })}
+      </MarkerClusterGroup>
     </MapContainer>
   );
 }
