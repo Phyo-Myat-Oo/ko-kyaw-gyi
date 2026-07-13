@@ -39,6 +39,29 @@ type Match = {
   accent: "lime" | "orange" | "blue";
 };
 
+type MatchRoomParticipant = {
+  id: string;
+  requestId: string;
+  type: "player" | "team";
+  name: string;
+  confirmedAt: string;
+};
+
+type MatchRoomRequest = {
+  id: string;
+  type: "player" | "team";
+  status: "pending" | "confirmed" | "waitlisted";
+  name: string;
+  requestedAt: string;
+  isMine: boolean;
+};
+
+type MatchRoomState = {
+  isManager: boolean;
+  confirmed: MatchRoomParticipant[];
+  requests: MatchRoomRequest[];
+};
+
 type PreferredPosition = "Goalkeeper" | "Defender" | "Winger" | "Pivot" | "Universal";
 type SkillLevel = "Beginner" | "Intermediate" | "Competitive";
 type AvailabilitySlot = "flexible" | "weekdays" | "weekends" | "daytime" | "evenings";
@@ -609,6 +632,12 @@ export default function Home() {
   const [selectedVenueId, setSelectedVenueId] = useState("thuwunna");
   const [selectedMapMatchId, setSelectedMapMatchId] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
+  const [joinMatch, setJoinMatch] = useState<Match | null>(null);
+  const [joinBusy, setJoinBusy] = useState(false);
+  const [joinError, setJoinError] = useState("");
+  const [matchRoomState, setMatchRoomState] = useState<MatchRoomState | null>(null);
+  const [matchRoomLoading, setMatchRoomLoading] = useState(false);
+  const [matchRoomBusy, setMatchRoomBusy] = useState("");
   const [activeTab, setActiveTab] = useState("explore");
   const [matchSearch, setMatchSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilter>("this_week");
@@ -752,6 +781,17 @@ export default function Home() {
     if (!error) setSavedMatchIds([...new Set([...demoMatchIds, ...(data ?? []).map((row) => String(row.match_id))])]);
   }
 
+  async function loadMatchRoomState(matchId: string) {
+    setMatchRoomLoading(true);
+    const { data, error } = await supabase.rpc("rpc_get_match_room_state", { p_match_id: matchId });
+    setMatchRoomLoading(false);
+    if (error || !data) {
+      setMatchRoomState(null);
+      return;
+    }
+    setMatchRoomState(data as MatchRoomState);
+  }
+
   useEffect(() => {
     let mounted = true;
     setMatchesLoading(true);
@@ -892,6 +932,14 @@ export default function Home() {
   }, [language, supabase]);
 
   useEffect(() => {
+    if (!selectedMatch) {
+      setMatchRoomState(null);
+      return;
+    }
+    loadMatchRoomState(selectedMatch.id);
+  }, [selectedMatch?.id, user?.id]);
+
+  useEffect(() => {
     if (!locations.length || profileForm.location_id) return;
     const defaultLocation = locations.find((location) => location.region === "Yangon" && location.township === "Thingangyun") ?? locations[0];
     setProfileForm((current) => ({
@@ -973,6 +1021,10 @@ export default function Home() {
   const teamLogoRenderSize = teamLogoDimensions
     ? getTeamLogoRenderSize(teamLogoDimensions, teamLogoCrop.zoom)
     : null;
+  const roomConfirmedParticipants = matchRoomState?.confirmed ?? [];
+  const roomRequests = matchRoomState?.requests ?? [];
+  const myMatchRequest = roomRequests.find((request) => request.isMine) ?? null;
+  const captainActionRequests = roomRequests.filter((request) => request.status === "pending" || request.status === "waitlisted");
 
   function getTeamLogoUrl(path: string | null | undefined) {
     if (!path) return "";
@@ -1810,10 +1862,57 @@ export default function Home() {
       notify(language === "MM" ? "ပါဝင်ခွင့်တောင်းရန် အကောင့်ဝင်ပါ" : "Sign in to request a spot");
       return;
     }
-    if (!joined.includes(match.id)) {
-      setJoined((current) => [...current, match.id]);
-      notify(language === "MM" ? `${t(match.organizer)} ထံ တောင်းဆိုချက်ပို့ပြီးပါပြီ` : `Request sent to ${match.organizer}`);
+    setJoinError("");
+    setJoinMatch(match);
+  }
+
+  async function submitJoinRequest(requestType: "player" | "team", teamId: string | null = null) {
+    if (!joinMatch) return;
+    setJoinBusy(true);
+    setJoinError("");
+    const { error } = await supabase.rpc("rpc_request_match_join", {
+      p_match_id: joinMatch.id,
+      p_request_type: requestType,
+      p_team_id: teamId,
+    });
+    setJoinBusy(false);
+    if (error) {
+      setJoinError(error.message);
+      return;
     }
+    setJoined((current) => [...new Set([...current, joinMatch.id])]);
+    setJoinMatch(null);
+    notify(copy("Request sent to the match captain.", "ပွဲကပ္ပတိန်ထံ တောင်းဆိုချက်ပို့ပြီးပါပြီ။"));
+    if (selectedMatch?.id === joinMatch.id) await loadMatchRoomState(joinMatch.id);
+  }
+
+  async function decideMatchJoinRequest(requestId: string, approve: boolean) {
+    if (!selectedMatch) return;
+    setMatchRoomBusy(requestId);
+    const { data, error } = await supabase.rpc("rpc_decide_match_join_request", { p_request_id: requestId, p_approve: approve });
+    setMatchRoomBusy("");
+    if (error) {
+      notify(copy("Could not update this request.", "ဤတောင်းဆိုချက်ကို ပြင်ဆင်၍မရပါ။"));
+      return;
+    }
+    const status = (data as { status?: string } | null)?.status;
+    notify(status === "waitlisted" ? copy("The match is full, so this request joined the waiting list.", "ပွဲပြည့်နေသောကြောင့် စောင့်ဆိုင်းစာရင်းသို့ ထည့်ပြီးပါပြီ။") : approve ? copy("Participant confirmed.", "ပါဝင်သူကို အတည်ပြုပြီးပါပြီ။") : copy("Request rejected.", "တောင်းဆိုချက်ကို ငြင်းပယ်ပြီးပါပြီ။"));
+    await loadMatchRoomState(selectedMatch.id);
+  }
+
+  async function cancelMatchParticipation(requestId: string) {
+    if (!selectedMatch) return;
+    setMatchRoomBusy(requestId);
+    const { data, error } = await supabase.rpc("rpc_cancel_match_participation", { p_request_id: requestId });
+    setMatchRoomBusy("");
+    if (error) {
+      notify(copy("Could not cancel this participation.", "ဤပါဝင်မှုကို ပယ်ဖျက်၍မရပါ။"));
+      return;
+    }
+    const promotedRequestId = (data as { promotedRequestId?: string | null } | null)?.promotedRequestId;
+    setJoined((current) => current.filter((id) => id !== selectedMatch.id));
+    notify(promotedRequestId ? copy("Participation cancelled. The next waiting request was promoted.", "ပါဝင်မှုကို ပယ်ဖျက်ပြီး နောက်စောင့်ဆိုင်းသူကို အလိုအလျောက် အတည်ပြုပြီးပါပြီ။") : copy("Participation cancelled.", "ပါဝင်မှုကို ပယ်ဖျက်ပြီးပါပြီ။"));
+    await loadMatchRoomState(selectedMatch.id);
   }
 
   async function toggleSaveMatch(match: Match) {
@@ -2620,6 +2719,22 @@ export default function Home() {
         </div>
       )}
 
+      {joinMatch && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setJoinMatch(null)}>
+          <section className="join-modal" role="dialog" aria-modal="true" aria-labelledby="join-title" onMouseDown={(event) => event.stopPropagation()}>
+            <button className="modal-close" onClick={() => setJoinMatch(null)} aria-label={copy("Close join options", "ပါဝင်မှုရွေးချယ်စရာများ ပိတ်ရန်")}>×</button>
+            <span className="section-kicker">{copy("JOIN REQUEST", "ပါဝင်ခွင့်တောင်းဆိုမှု")}</span>
+            <h2 id="join-title">{t(joinMatch.title)}</h2>
+            <p>{copy("Choose whether you are joining on your own or representing one of your teams.", "ကိုယ်တိုင်ပါဝင်မည်လား သို့မဟုတ် အသင်းကိုယ်စားပြု ပါဝင်မည်လား ရွေးပါ။")}</p>
+            <div className="join-options">
+              {joinMatch.openPlayerSlots > 0 && <button onClick={() => submitJoinRequest("player")} disabled={joinBusy}><span>01</span><div><b>{copy("JOIN AS A PLAYER", "ကစားသမားအဖြစ် ပါဝင်မည်")}</b><small>{copy(`${joinMatch.openPlayerSlots} player slots are open`, `ကစားသမားနေရာ ${joinMatch.openPlayerSlots} နေရာ ဖွင့်ထားသည်`)}</small></div><em>→</em></button>}
+              {joinMatch.openTeamSlots > 0 && <div className="join-team-options"><span>{copy("JOIN AS A TEAM", "အသင်းအဖြစ် ပါဝင်မည်")}</span>{managedTeams.length ? managedTeams.map((team) => <button key={team.id} onClick={() => submitJoinRequest("team", team.id)} disabled={joinBusy}><b>{team.name}</b><small>{copy("Request this team as the opponent", "ဤအသင်းဖြင့် ပြိုင်ဘက်အဖြစ် တောင်းဆိုမည်")}</small><em>→</em></button>) : <p>{copy("Create or manage a team first to request an opponent slot.", "ပြိုင်ဘက်အသင်းနေရာ တောင်းဆိုရန် အသင်းတစ်သင်း အရင်ဖန်တီးပါ။")}</p>}</div>}
+            </div>
+            {joinError && <div className="auth-error" role="alert">{joinError}</div>}
+          </section>
+        </div>
+      )}
+
       {selectedMatch && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setSelectedMatch(null)}>
           <section className="match-room" role="dialog" aria-modal="true" aria-labelledby="room-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -2628,9 +2743,18 @@ export default function Home() {
             <h2 id="room-title">{t(selectedMatch.title)}</h2>
             <p>{selectedMatch.time} · {t(venues.find((venue) => venue.id === selectedMatch.venueId)?.name ?? "")}</p>
             <div className="room-grid"><div><span>{t("FORMAT")}</span><b>{t(selectedMatch.format)}</b></div><div><span>{t("LEVEL")}</span><b>{t(selectedMatch.level)}</b></div><div><span>{t("FEE")}</span><b>{t(selectedMatch.fee)}</b></div></div>
-            <div className="room-roster"><div><span>MT</span><b>{t(selectedMatch.organizer)}</b><small>{t("Organizer")} ✓</small></div><div><span>AK</span><b>{language === "MM" ? "အောင်ကို" : "Aung Ko"}</b><small>{t("CONFIRMED")}</small></div><div><span>ZN</span><b>{language === "MM" ? "ဇင်ညီ" : "Zin Nyi"}</b><small>{t("CONFIRMED")}</small></div><div className="open"><span>+</span><b>{t(selectedMatch.need)}</b><small>{t("Open roster")}</small></div></div>
+            <section className="match-participant-section">
+              <div className="match-room-section-heading"><div><span>{copy("CONFIRMED PARTICIPANTS", "အတည်ပြုပြီး ပါဝင်သူများ")}</span><h3>{roomConfirmedParticipants.length} {copy("confirmed", "အတည်ပြုပြီး")}</h3></div><b>{matchRoomLoading ? "…" : roomConfirmedParticipants.length}</b></div>
+              <div className="room-roster">
+                <div><span>{selectedMatch.organizer.slice(0, 2).toUpperCase()}</span><b>{t(selectedMatch.organizer)}</b><small>{t("Organizer")} ✓</small></div>
+                {roomConfirmedParticipants.map((participant) => <div key={participant.id}><span>{participant.name.slice(0, 2).toUpperCase()}</span><b>{participant.name}</b><small>{participant.type === "team" ? copy("TEAM CONFIRMED", "အသင်း အတည်ပြုပြီး") : t("CONFIRMED")}</small></div>)}
+                <div className="open"><span>+</span><b>{t(selectedMatch.need)}</b><small>{copy("Open roster", "ဖွင့်ထားသောစာရင်း")}</small></div>
+              </div>
+            </section>
+            {myMatchRequest && <section className={`match-request-status ${myMatchRequest.status}`}><div><span>{copy("YOUR REQUEST", "သင့်တောင်းဆိုချက်")}</span><b>{myMatchRequest.status === "confirmed" ? copy("Confirmed", "အတည်ပြုပြီး") : myMatchRequest.status === "waitlisted" ? copy("Waiting list", "စောင့်ဆိုင်းစာရင်း") : copy("Waiting for captain", "ကပ္ပတိန်၏ အတည်ပြုမှုကို စောင့်နေသည်")}</b><small>{myMatchRequest.type === "team" ? copy("Team request", "အသင်းတောင်းဆိုချက်") : copy("Player request", "ကစားသမားတောင်းဆိုချက်")}</small></div><button disabled={matchRoomBusy === myMatchRequest.id} onClick={() => cancelMatchParticipation(myMatchRequest.id)}>{copy("CANCEL", "ပယ်ဖျက်မည်")}</button></section>}
+            {matchRoomState?.isManager && <section className="match-request-manager"><div className="match-room-section-heading"><div><span>{copy("CAPTAIN INBOX", "ကပ္ပတိန်တောင်းဆိုချက်များ")}</span><h3>{copy("Join requests", "ပါဝင်ခွင့်တောင်းဆိုချက်များ")}</h3></div><b>{captainActionRequests.length}</b></div>{captainActionRequests.length ? <div className="match-request-list">{captainActionRequests.map((request) => <div key={request.id}><div><b>{request.name}</b><small>{request.type === "team" ? copy("Team request", "အသင်းတောင်းဆိုချက်") : copy("Player request", "ကစားသမားတောင်းဆိုချက်")} · {request.status === "waitlisted" ? copy("Waiting list", "စောင့်ဆိုင်းစာရင်း") : copy("Pending", "စောင့်နေသည်")}</small></div><div><button disabled={matchRoomBusy === request.id} onClick={() => decideMatchJoinRequest(request.id, false)}>{copy("REJECT", "ငြင်းပယ်မည်")}</button><button disabled={matchRoomBusy === request.id} onClick={() => decideMatchJoinRequest(request.id, true)}>{request.status === "waitlisted" ? copy("CONFIRM", "အတည်ပြုမည်") : copy("ACCEPT", "လက်ခံမည်")}</button></div></div>)}</div> : <p>{copy("No requests waiting for a decision.", "ဆုံးဖြတ်ရန် စောင့်နေသော တောင်းဆိုချက်မရှိပါ။")}</p>}</section>}
             <div className="room-note"><span>{t("CAPTAIN'S NOTE")}</span><p>{t("Arrive 15 minutes early. Bring a dark jersey and indoor shoes.")}</p></div>
-            <div className="room-actions"><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedMatch.latitude},${selectedMatch.longitude}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a><button className="room-secondary" onClick={() => toggleSaveMatch(selectedMatch)}>{savedMatchIds.includes(selectedMatch.id) ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button><button className="room-secondary" onClick={() => shareMatch(selectedMatch)}>↗ {copy("SHARE", "မျှဝေရန်")}</button><button onClick={() => requestSpot(selectedMatch)}>{joined.includes(selectedMatch.id) ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}</button></div>
+            <div className="room-actions"><a href={`https://www.google.com/maps/dir/?api=1&destination=${selectedMatch.latitude},${selectedMatch.longitude}`} target="_blank" rel="noreferrer">{t("GET DIRECTIONS")} ↗</a><button className="room-secondary" onClick={() => toggleSaveMatch(selectedMatch)}>{savedMatchIds.includes(selectedMatch.id) ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button><button className="room-secondary" onClick={() => shareMatch(selectedMatch)}>↗ {copy("SHARE", "မျှဝေရန်")}</button>{myMatchRequest ? <button onClick={() => cancelMatchParticipation(myMatchRequest.id)}>{copy("CANCEL REQUEST", "တောင်းဆိုချက် ပယ်ဖျက်မည်")}</button> : <button onClick={() => requestSpot(selectedMatch)}>{joined.includes(selectedMatch.id) ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}</button>}</div>
           </section>
         </div>
       )}

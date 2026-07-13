@@ -93,15 +93,15 @@ Primary home-screen action: **Find a match near you.**
 
 ### 5. Join And Confirmation Flow
 
-- `[~]` Request to join UI
-- `[ ]` Request to join as a player
-- `[ ]` Request to join as a team
-- `[ ]` Captain accepts requests
-- `[ ]` Captain rejects requests
-- `[ ]` Confirmed participant list
-- `[ ]` Waiting list when a match is full
-- `[ ]` Cancel participation
-- `[ ]` Automatically promote someone from the waiting list
+- `[x]` Request to join UI
+- `[x]` Request to join as a player
+- `[x]` Request to join as a team
+- `[x]` Captain accepts requests
+- `[x]` Captain rejects requests
+- `[x]` Confirmed participant list
+- `[x]` Waiting list when a match is full
+- `[x]` Cancel participation
+- `[x]` Automatically promote someone from the waiting list
 
 ### 6. Match Room
 
