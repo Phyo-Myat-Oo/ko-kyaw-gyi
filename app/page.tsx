@@ -18,6 +18,7 @@ type Venue = {
 
 type Match = {
   id: string;
+  homeTeamId?: string | null;
   venueId: string;
   venue: string;
   area: string;
@@ -1113,7 +1114,7 @@ export default function Home() {
     async function loadMatches() {
       const { data, error } = await supabase
         .from("matches")
-        .select("id,status,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name),match_location:locations!matches_location_id_fkey(latitude,longitude)")
+        .select("id,home_team_id,status,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name),match_location:locations!matches_location_id_fkey(latitude,longitude)")
         .in("status", ["open", "scheduled"])
         .gte("starts_at", new Date().toISOString())
         .order("starts_at", { ascending: true })
@@ -1174,6 +1175,7 @@ export default function Home() {
 
         return {
           id: String(row.id),
+          homeTeamId: typeof row.home_team_id === "string" ? row.home_team_id : null,
           venueId,
           venue: String(row.venue),
           area: normalizedArea,
@@ -2143,6 +2145,10 @@ export default function Home() {
   }
 
   function requestSpot(match: Match) {
+    if (isMyTeamMatch(match)) {
+      focusMatchOnMap(match, true);
+      return;
+    }
     if (!user) {
       openAuth("signin");
       notify(language === "MM" ? "ပါဝင်ခွင့်တောင်းရန် အကောင့်ဝင်ပါ" : "Sign in to request a spot");
@@ -2154,6 +2160,12 @@ export default function Home() {
 
   async function submitJoinRequest(requestType: "player" | "team", teamId: string | null = null) {
     if (!joinMatch) return;
+    if (isMyTeamMatch(joinMatch)) {
+      const ownMatch = joinMatch;
+      setJoinMatch(null);
+      focusMatchOnMap(ownMatch, true);
+      return;
+    }
     setJoinBusy(true);
     setJoinError("");
     const { error } = await supabase.rpc("rpc_request_match_join", {
@@ -2311,6 +2323,7 @@ export default function Home() {
     ].filter(Boolean).join(" · ");
     const newMatch: Match = {
       id: String(matchId),
+      homeTeamId: matchForm.home_team_id,
       venueId,
       venue: matchForm.venue.trim(),
       area: location?.township ?? matchForm.area,
@@ -2366,6 +2379,10 @@ export default function Home() {
     setSelectedMapMatchId(match.id);
     setSelectedVenueId(match.venueId);
     if (openRoom) window.location.assign(`/matches/${match.id}`);
+  }
+
+  function isMyTeamMatch(match: Match) {
+    return Boolean(match.homeTeamId && teamMemberships[match.homeTeamId]);
   }
 
   function showMatchMap() {
@@ -2574,13 +2591,15 @@ export default function Home() {
                   const venue = venues.find((item) => item.id === match.venueId) ?? venues[0];
                   const requested = joined.includes(match.id);
                   const saved = savedMatchIds.includes(match.id);
+                  const isOwnTeamMatch = isMyTeamMatch(match);
                   return (
                     <article className={`match-card ${match.accent}`} key={match.id}>
-                      <button className="card-main" onClick={() => focusMatchOnMap(match)}>
+                      <button className="card-main" onClick={() => focusMatchOnMap(match, isOwnTeamMatch)}>
                         <div className="date-block"><b>{t(match.date)}</b><span>{match.time}</span></div>
                         <div className="match-info">
                           <div className="match-tags">
                             <span>{t(matchLevelForFilter(match.level))}</span>
+                            {isOwnTeamMatch && <em className="own-match">{copy("YOUR MATCH", "သင့်ပွဲ")}</em>}
                             {match.openPlayerSlots > 0 && <em>{copy(`${match.openPlayerSlots} ${match.openPlayerSlots === 1 ? "player" : "players"} needed`, `${match.openPlayerSlots} ဦး လိုအပ်`)}</em>}
                             {match.openTeamSlots > 0 && <em className="opponent-needed">{copy(`${match.openTeamSlots} ${match.openTeamSlots === 1 ? "opponent" : "opponents"} needed`, `${match.openTeamSlots} သင်း လိုအပ်`)}</em>}
                             {match.openPlayerSlots === 0 && match.openTeamSlots === 0 && <em>{t(match.need)}</em>}
@@ -2591,11 +2610,17 @@ export default function Home() {
                         </div>
                       </button>
                       <div className="card-action">
-                        <span>{t("PER PLAYER")}</span>
+                        <span>{isOwnTeamMatch ? copy("YOUR TEAM IS HOSTING", "သင့်အသင်း စီစဉ်သည်") : t("PER PLAYER")}</span>
                         <b>{t(match.fee)}</b>
-                        <button className={requested ? "requested" : ""} onClick={() => requestSpot(match)}>
-                          {requested ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}
-                        </button>
+                        {isOwnTeamMatch ? (
+                          <button className="own-match-action" onClick={() => focusMatchOnMap(match, true)}>
+                            {copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်ရန်")} →
+                          </button>
+                        ) : (
+                          <button className={requested ? "requested" : ""} onClick={() => requestSpot(match)}>
+                            {requested ? `${t("REQUEST SENT")} ✓` : `${t("REQUEST SPOT")} →`}
+                          </button>
+                        )}
                         <div className="match-utility-actions">
                           <button className={saved ? "saved" : ""} onClick={() => toggleSaveMatch(match)} aria-label={saved ? copy("Remove saved match", "သိမ်းထားသောပွဲမှ ဖယ်ရှားရန်") : copy("Save match", "ပွဲသိမ်းရန်")}>{saved ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button>
                           <button onClick={() => shareMatch(match)} aria-label={copy("Share match", "ပွဲမျှဝေရန်")}>↗ {copy("SHARE", "မျှဝေရန်")}</button>
@@ -2613,7 +2638,7 @@ export default function Home() {
                   <span className="powered">OpenStreetMap</span>
                 </div>
                 <div className="map-canvas compact-map-canvas">
-                  {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match); }} onOpenMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, true); }} openMatchLabel={copy("Open match", "ပွဲဖွင့်ရန်")} /> : <div className="map-no-results">{copy("No matches match these filters.", "ဤစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိသေးပါ။")}</div>}
+                  {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, isMyTeamMatch(match)); }} onOpenMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, true); }} openMatchLabel={copy("Open match", "ပွဲဖွင့်ရန်")} /> : <div className="map-no-results">{copy("No matches match these filters.", "ဤစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိသေးပါ။")}</div>}
                 </div>
                 <div className="selected-venue">
                   {focusedMapMatch ? <><div><small>{copy("SELECTED MATCH", "ရွေးထားသောပွဲ")}</small><b>{t(focusedMapMatch.title)}</b><span>{t(focusedMapMatch.venue)} · {t(focusedMapMatch.area)}</span></div><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("VIEW MATCH", "ပွဲကြည့်ရန်")} →</button></> : <div><small>{copy("MATCH MAP", "ပွဲမြေပုံ")}</small><b>{copy("No matching games", "ကိုက်ညီသောပွဲမရှိ")}</b></div>}
@@ -2625,14 +2650,14 @@ export default function Home() {
               <div className="full-map-layout explore-map-layout">
                 <div className="venue-list match-map-list">
                   {mapMatches.length ? mapMatches.map((match, index) => (
-                    <button className={focusedMapMatch?.id === match.id ? "active" : ""} key={match.id} onClick={() => focusMatchOnMap(match)}>
-                      <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(match.title)}</b><small>{t(match.venue)} · {t(match.area)}</small></div><em>→</em>
+                    <button className={focusedMapMatch?.id === match.id ? "active" : ""} key={match.id} onClick={() => focusMatchOnMap(match, isMyTeamMatch(match))}>
+                      <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(match.title)}</b><small>{t(match.venue)} · {t(match.area)}{isMyTeamMatch(match) ? ` · ${copy("Your match", "သင့်ပွဲ")}` : ""}</small></div><em>→</em>
                     </button>
                   )) : <div className="map-list-empty">{copy("No matches match the current filters.", "လက်ရှိစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိပါ။")}</div>}
                 </div>
                 <div className="map-large">
                   <div className="map-canvas large-map-canvas">
-                    {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match); }} onOpenMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, true); }} openMatchLabel={copy("Open match", "ပွဲဖွင့်ရန်")} /> : <div className="map-no-results">{copy("Adjust your filters to see matches on the map.", "မြေပုံတွင် ပွဲများကြည့်ရန် စစ်ထုတ်မှုများကို ပြင်ပါ။")}</div>}
+                    {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, isMyTeamMatch(match)); }} onOpenMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, true); }} openMatchLabel={copy("Open match", "ပွဲဖွင့်ရန်")} /> : <div className="map-no-results">{copy("Adjust your filters to see matches on the map.", "မြေပုံတွင် ပွဲများကြည့်ရန် စစ်ထုတ်မှုများကို ပြင်ပါ။")}</div>}
                   </div>
                   {focusedMapMatch && <div className="map-floating-card"><span>{t(focusedMapMatch.area)}</span><b>{t(focusedMapMatch.title)}</b><small>{t(focusedMapMatch.venue)} · {focusedMapMatch.time}</small><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("OPEN MATCH", "ပွဲဖွင့်ရန်")} →</button></div>}
                 </div>

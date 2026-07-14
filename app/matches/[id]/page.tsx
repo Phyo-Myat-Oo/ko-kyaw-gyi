@@ -99,6 +99,7 @@ export default function MatchRoomPage() {
   const [user, setUser] = useState<User | null>(null);
   const [room, setRoom] = useState<RoomPayload | null>(null);
   const [managedTeams, setManagedTeams] = useState<ManagedTeam[]>([]);
+  const [isHostTeamMember, setIsHostTeamMember] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionBusy, setActionBusy] = useState("");
@@ -138,17 +139,28 @@ export default function MatchRoomPage() {
     }));
   }, [supabase]);
 
+  const loadHostTeamMembership = useCallback(async (currentUser: User | null) => {
+    if (!currentUser || !matchId) {
+      setIsHostTeamMember(false);
+      return;
+    }
+    const { data } = await supabase.rpc("rpc_is_my_match_host_team_member", { p_match_id: matchId });
+    setIsHostTeamMember(data === true);
+  }, [matchId, supabase]);
+
   useEffect(() => {
     let active = true;
     supabase.auth.getUser().then(({ data }) => {
       if (!active) return;
       setUser(data.user);
       loadManagedTeams(data.user);
+      loadHostTeamMembership(data.user);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       setUser(session?.user ?? null);
       loadManagedTeams(session?.user ?? null);
+      loadHostTeamMembership(session?.user ?? null);
       loadRoom();
     });
     const initialLoad = window.setTimeout(() => {
@@ -159,7 +171,7 @@ export default function MatchRoomPage() {
       window.clearTimeout(initialLoad);
       listener.subscription.unsubscribe();
     };
-  }, [loadManagedTeams, loadRoom, supabase]);
+  }, [loadHostTeamMembership, loadManagedTeams, loadRoom, supabase]);
 
   useEffect(() => {
     const initialUpdate = window.setTimeout(() => setNow(Date.now()), 0);
@@ -185,6 +197,10 @@ export default function MatchRoomPage() {
   }
 
   async function requestJoin(type: "player" | "team", teamId: string | null = null) {
+    if (isHostTeamMember) {
+      setError(copy("Your team is hosting this match. You can manage it from this match room.", "သင့်အသင်းက ဤပွဲကို စီစဉ်ထားသည်။ ဤပွဲခန်းမှ စီမံနိုင်ပါသည်။"));
+      return;
+    }
     if (!user) {
       setError(copy("Sign in to request a place.", "နေရာတောင်းရန် အကောင့်ဝင်ပါ။"));
       return;
@@ -305,7 +321,28 @@ export default function MatchRoomPage() {
         <aside className="room-page-sidebar">
           <section className="room-side-card venue-card"><span>{copy("VENUE", "ကွင်း")}</span><h2>{match.venue}</h2><p>{match.area}, Myanmar</p><a href={directionsHref} target="_blank" rel="noreferrer">⌖ {copy("GET DIRECTIONS", "လမ်းညွှန်ကြည့်မည်")}</a></section>
 
-          <section className="room-side-card"><span>{copy("YOUR PARTICIPATION", "သင့်ပါဝင်မှု")}</span>{myRequest ? <div className={`participation-state ${myRequest.status}`}><b>{myRequest.status === "confirmed" ? copy("Confirmed", "အတည်ပြုပြီး") : myRequest.status === "waitlisted" ? copy("Waiting list", "စောင့်ဆိုင်းစာရင်း") : copy("Waiting for host", "အိမ်ရှင်ကို စောင့်နေသည်")}</b><small>{myRequest.type === "team" ? copy("Team request", "အသင်းတောင်းဆိုချက်") : copy("Player request", "ကစားသမားတောင်းဆိုချက်")}</small><button disabled={actionBusy === myRequest.id} onClick={() => cancelRequest(myRequest.id)}>{copy("CANCEL", "ပယ်ဖျက်မည်")}</button></div> : <div className="join-room-actions"><p>{copy("No request sent yet.", "တောင်းဆိုချက် မပို့ရသေးပါ။")}</p>{match.openPlayerSlots > 0 && <button disabled={actionBusy === "player"} onClick={() => requestJoin("player")}>{copy("REQUEST PLAYER SPOT", "ကစားသမားနေရာ တောင်းမည်")}</button>}{match.openTeamSlots > 0 && managedTeams.map((team) => <button className="room-secondary-action" disabled={actionBusy === team.id} key={team.id} onClick={() => requestJoin("team", team.id)}>{copy(`REQUEST WITH ${team.name}`, `${team.name} ဖြင့် တောင်းမည်`)}</button>)}{!user && <Link href="/">{copy("SIGN IN TO JOIN", "ပါဝင်ရန် အကောင့်ဝင်ပါ")}</Link>}</div>}</section>
+          <section className="room-side-card">
+            <span>{copy("YOUR PARTICIPATION", "သင့်ပါဝင်မှု")}</span>
+            {myRequest ? (
+              <div className={`participation-state ${myRequest.status}`}>
+                <b>{myRequest.status === "confirmed" ? copy("Confirmed", "အတည်ပြုပြီး") : myRequest.status === "waitlisted" ? copy("Waiting list", "စောင့်ဆိုင်းစာရင်း") : copy("Waiting for host", "အိမ်ရှင်ကို စောင့်နေသည်")}</b>
+                <small>{myRequest.type === "team" ? copy("Team request", "အသင်းတောင်းဆိုချက်") : copy("Player request", "ကစားသမားတောင်းဆိုချက်")}</small>
+                <button disabled={actionBusy === myRequest.id} onClick={() => cancelRequest(myRequest.id)}>{copy("CANCEL", "ပယ်ဖျက်မည်")}</button>
+              </div>
+            ) : isHostTeamMember ? (
+              <div className="participation-state confirmed">
+                <b>{copy("YOUR TEAM IS HOSTING", "သင့်အသင်းက စီစဉ်ထားသည်")}</b>
+                <small>{copy("This is your team’s match room. Join requests are for opponents and independent players.", "ဤသည်မှာ သင့်အသင်း၏ ပွဲခန်းဖြစ်သည်။ ပါဝင်ခွင့်တောင်းဆိုမှုများသည် ပြိုင်ဘက်အသင်းနှင့် လွတ်လပ်ကစားသမားများအတွက်သာ ဖြစ်သည်။")}</small>
+              </div>
+            ) : (
+              <div className="join-room-actions">
+                <p>{copy("No request sent yet.", "တောင်းဆိုချက် မပို့ရသေးပါ။")}</p>
+                {match.openPlayerSlots > 0 && <button disabled={actionBusy === "player"} onClick={() => requestJoin("player")}>{copy("REQUEST PLAYER SPOT", "ကစားသမားနေရာ တောင်းမည်")}</button>}
+                {match.openTeamSlots > 0 && managedTeams.map((team) => <button className="room-secondary-action" disabled={actionBusy === team.id} key={team.id} onClick={() => requestJoin("team", team.id)}>{copy(`REQUEST WITH ${team.name}`, `${team.name} ဖြင့် တောင်းမည်`)}</button>)}
+                {!user && <Link href="/">{copy("SIGN IN TO JOIN", "ပါဝင်ရန် အကောင့်ဝင်ပါ")}</Link>}
+              </div>
+            )}
+          </section>
 
           <section className="room-side-card organizer-card"><span>{copy("ORGANIZER CONTACT", "စီစဉ်သူ ဆက်သွယ်ရန်")}</span>{room.organizerContact ? <><h2>{room.organizerContact.name}</h2><p>{room.organizerContact.phone ?? copy("Phone number not provided.", "ဖုန်းနံပါတ် မထည့်ထားပါ။")}</p></> : <p>{copy("Contact details unlock once your place is confirmed.", "သင့်နေရာ အတည်ပြုပြီးနောက် ဆက်သွယ်ရန်အချက်အလက် ပွင့်လာပါမည်။")}</p>}</section>
 

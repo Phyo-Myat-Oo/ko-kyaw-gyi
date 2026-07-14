@@ -81,6 +81,7 @@ Primary home-screen action: **Find a match near you.**
 ### 4. Discover Matches
 
 - `[x]` Browse upcoming matches
+- `[x]` Recognize your team’s matches and open their match room instead of a join request
 - `[x]` Search by township or venue
 - `[x]` Filter by date
 - `[x]` Filter by skill level
