@@ -62,6 +62,29 @@ type MatchRoomState = {
   requests: MatchRoomRequest[];
 };
 
+type NotificationKind =
+  | "join_request"
+  | "join_accepted"
+  | "join_rejected"
+  | "join_waitlisted"
+  | "participation_cancelled"
+  | "participant_cancelled"
+  | "match_reminder"
+  | "venue_changed"
+  | "schedule_changed"
+  | "match_cancelled"
+  | "announcement";
+
+type InAppNotification = {
+  id: string;
+  kind: NotificationKind;
+  matchId: string | null;
+  requestId: string | null;
+  payload: Record<string, unknown>;
+  readAt: string | null;
+  createdAt: string;
+};
+
 type PreferredPosition = "Goalkeeper" | "Defender" | "Winger" | "Pivot" | "Universal";
 type SkillLevel = "Beginner" | "Intermediate" | "Competitive";
 type AvailabilitySlot = "flexible" | "weekdays" | "weekends" | "daytime" | "evenings";
@@ -581,6 +604,7 @@ const starterMatches: Match[] = [
 type DateFilter = "any" | "today" | "tomorrow" | "this_week" | "weekend";
 type CostFilter = "any" | "free" | "under_10000" | "under_20000";
 type SlotFilter = "any" | "players" | "teams" | "either";
+type DiscoverView = "list" | "map";
 
 function yangonDayKey(value: Date) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -639,6 +663,7 @@ export default function Home() {
   const [matchRoomLoading, setMatchRoomLoading] = useState(false);
   const [matchRoomBusy, setMatchRoomBusy] = useState("");
   const [activeTab, setActiveTab] = useState("explore");
+  const [discoverView, setDiscoverView] = useState<DiscoverView>("list");
   const [matchSearch, setMatchSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilter>("this_week");
   const [level, setLevel] = useState("All levels");
@@ -653,6 +678,11 @@ export default function Home() {
   const [language, setLanguage] = useState<"EN" | "MM">("EN");
   const [toast, setToast] = useState("");
   const [user, setUser] = useState<User | null>(null);
+  const [notifications, setNotifications] = useState<InAppNotification[]>([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsBusy, setNotificationsBusy] = useState(false);
+  const [notificationsUnavailable, setNotificationsUnavailable] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [authEmail, setAuthEmail] = useState("");
@@ -698,6 +728,29 @@ export default function Home() {
   const [teamSearchError, setTeamSearchError] = useState("");
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
   const copy = (english: string, myanmar: string) => (language === "MM" ? myanmar : english);
+  const unreadNotificationCount = notifications.filter((notification) => !notification.readAt).length;
+  const notificationGroups = useMemo(() => {
+    const groups = new Map<string, { label: string; notifications: InAppNotification[] }>();
+    const todayKey = yangonDayKey(new Date());
+
+    notifications.forEach((notification) => {
+      const createdAt = new Date(notification.createdAt);
+      const dateKey = Number.isNaN(createdAt.getTime()) ? "earlier" : yangonDayKey(createdAt);
+      const label = dateKey === todayKey
+        ? (language === "MM" ? "ယနေ့" : "TODAY")
+        : dateKey === "earlier"
+          ? (language === "MM" ? "ယခင်" : "EARLIER")
+          : new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
+            dateStyle: "medium",
+            timeZone: "Asia/Yangon",
+          }).format(createdAt);
+      const group = groups.get(dateKey);
+      if (group) group.notifications.push(notification);
+      else groups.set(dateKey, { label, notifications: [notification] });
+    });
+
+    return Array.from(groups.entries()).map(([key, group]) => ({ key, ...group }));
+  }, [language, notifications]);
   const availabilityLabel = (slot: AvailabilitySlot) => {
     const option = availabilityOptions.find((item) => item.id === slot);
     return option ? copy(option.en, option.mm) : slot;
@@ -781,6 +834,234 @@ export default function Home() {
     if (!error) setSavedMatchIds([...new Set([...demoMatchIds, ...(data ?? []).map((row) => String(row.match_id))])]);
   }
 
+  function normaliseNotifications(value: unknown): InAppNotification[] {
+    if (!Array.isArray(value)) return [];
+
+    return value.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const record = item as Record<string, unknown>;
+      const id = typeof record.id === "string" ? record.id : "";
+      const kind = typeof record.kind === "string" ? record.kind as NotificationKind : null;
+      if (!id || !kind) return [];
+
+      return [{
+        id,
+        kind,
+        matchId: typeof record.matchId === "string" ? record.matchId : null,
+        requestId: typeof record.requestId === "string" ? record.requestId : null,
+        payload: record.payload && typeof record.payload === "object" && !Array.isArray(record.payload)
+          ? record.payload as Record<string, unknown>
+          : {},
+        readAt: typeof record.readAt === "string" ? record.readAt : null,
+        createdAt: typeof record.createdAt === "string" ? record.createdAt : new Date().toISOString(),
+      }];
+    });
+  }
+
+  async function loadNotifications(currentUser: User | null, syncReminders = true) {
+    if (!currentUser) {
+      setNotifications([]);
+      setNotificationsLoading(false);
+      setNotificationsUnavailable(false);
+      return;
+    }
+
+    setNotificationsLoading(true);
+    if (syncReminders) {
+      await supabase.rpc("rpc_sync_my_match_reminders");
+    }
+
+    const { data, error } = await supabase.rpc("rpc_get_my_notifications", {
+      p_limit: 40,
+      p_before: null,
+    });
+
+    if (error) {
+      // A production deployment can arrive ahead of its database migration.
+      // Keep the header usable and retry next time the panel is opened.
+      setNotificationsUnavailable(true);
+      setNotificationsLoading(false);
+      return;
+    }
+
+    setNotifications(normaliseNotifications(data));
+    setNotificationsUnavailable(false);
+    setNotificationsLoading(false);
+  }
+
+  async function markNotificationsRead(notificationIds: string[] | null = null) {
+    if (!user || notificationsBusy) return;
+
+    const unreadIds = notificationIds ?? notifications.filter((notification) => !notification.readAt).map((notification) => notification.id);
+    if (!unreadIds.length) return;
+
+    setNotificationsBusy(true);
+    const { error } = await supabase.rpc("rpc_mark_notifications_read", {
+      p_notification_ids: notificationIds ?? null,
+    });
+    setNotificationsBusy(false);
+
+    if (error) {
+      setNotificationsUnavailable(true);
+      return;
+    }
+
+    const readAt = new Date().toISOString();
+    const idsToMark = new Set(unreadIds);
+    setNotifications((current) => current.map((notification) => (
+      idsToMark.has(notification.id) ? { ...notification, readAt } : notification
+    )));
+  }
+
+  function toggleNotifications() {
+    if (!user) {
+      openAuth("signin");
+      notify(copy("Sign in to see notifications.", "အသိပေးချက်များကြည့်ရန် အကောင့်ဝင်ပါ။"));
+      return;
+    }
+
+    const nextOpen = !notificationsOpen;
+    setNotificationsOpen(nextOpen);
+    if (nextOpen) void loadNotifications(user);
+  }
+
+  async function openNotification(notification: InAppNotification) {
+    if (!notification.readAt) await markNotificationsRead([notification.id]);
+    setNotificationsOpen(false);
+    if (notification.matchId) window.location.assign(`/matches/${notification.matchId}`);
+    else if (notification.payload.scope === "team") {
+      setActiveTab("teams");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function notificationPayloadText(notification: InAppNotification, key: string, fallback: string) {
+    const value = notification.payload[key];
+    return typeof value === "string" && value.trim() ? value : fallback;
+  }
+
+  function formatNotificationDate(value: unknown) {
+    if (typeof value !== "string") return copy("Time to be confirmed", "အချိန်ကို အတည်ပြုရန်လိုသည်");
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return copy("Time to be confirmed", "အချိန်ကို အတည်ပြုရန်လိုသည်");
+    return new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Yangon",
+    }).format(date);
+  }
+
+  function getNotificationCopy(notification: InAppNotification) {
+    const matchTitle = notificationPayloadText(notification, "matchTitle", copy("your match", "သင့်ပွဲ"));
+    const teamName = notificationPayloadText(notification, "teamName", copy("your team", "သင့်အသင်း"));
+    const requesterName = notificationPayloadText(notification, "requesterName", copy("A player", "ကစားသမားတစ်ဦး"));
+    const participantName = notificationPayloadText(notification, "participantName", copy("A participant", "ပါဝင်သူတစ်ဦး"));
+    const requestType = notificationPayloadText(notification, "requestType", "player");
+    const isTeam = requestType === "team";
+    const isTeamMembership = notificationPayloadText(notification, "scope", "match") === "team";
+
+    switch (notification.kind) {
+      case "join_request":
+        return {
+          icon: "↗",
+          label: isTeamMembership ? copy("TEAM JOIN REQUEST", "အသင်းဝင်ခွင့်တောင်းဆိုချက်") : copy("JOIN REQUEST", "ပွဲဝင်ခွင့်တောင်းဆိုချက်"),
+          title: isTeamMembership
+            ? copy(`${requesterName} wants to join ${teamName}`, `${requesterName} သည် ${teamName} အသင်းသို့ ဝင်လိုပါသည်`)
+            : copy(`${requesterName} wants to join ${matchTitle}`, `${requesterName} သည် ${matchTitle} ပွဲတွင် ပါဝင်လိုသည်`),
+          body: isTeamMembership
+            ? copy("Review the team membership request.", "အသင်းဝင်ခွင့်တောင်းဆိုချက်ကို စစ်ဆေးပါ။")
+            : isTeam
+            ? copy("A team is waiting for your decision.", "အသင်းတစ်သင်းသည် သင့်ဆုံးဖြတ်ချက်ကို စောင့်နေသည်။")
+            : copy("A player is waiting for your decision.", "ကစားသမားတစ်ဦးသည် သင့်ဆုံးဖြတ်ချက်ကို စောင့်နေသည်။"),
+        };
+      case "join_accepted":
+        return {
+          icon: "✓",
+          label: isTeamMembership ? copy("TEAM REQUEST ACCEPTED", "အသင်းဝင်ခွင့် အတည်ပြုပြီး") : copy("REQUEST ACCEPTED", "တောင်းဆိုချက် အတည်ပြုပြီး"),
+          title: isTeamMembership
+            ? copy(`You joined ${teamName}`, `${teamName} အသင်းသို့ သင်ဝင်ရောက်ပြီးပါပြီ`)
+            : copy(`You are confirmed for ${matchTitle}`, `${matchTitle} ပွဲအတွက် သင်အတည်ပြုပြီးပါပြီ`),
+          body: isTeamMembership
+            ? copy("You can now view the team roster.", "အသင်းလူစာရင်းကို ယခုကြည့်နိုင်ပါပြီ။")
+            : notification.payload.promotedFromWaitingList
+            ? copy("A space opened up and you were promoted from the waiting list.", "နေရာလွတ်သွားသောကြောင့် စောင့်ဆိုင်းစာရင်းမှ သင့်ကို အတည်ပြုလိုက်ပါပြီ။")
+            : isTeam
+              ? copy("Your team has been accepted.", "သင့်အသင်းကို အတည်ပြုလိုက်ပါပြီ။")
+              : copy("Your player request has been accepted.", "သင့်ကစားသမားတောင်းဆိုချက်ကို အတည်ပြုလိုက်ပါပြီ။"),
+        };
+      case "join_rejected":
+        return {
+          icon: "×",
+          label: isTeamMembership ? copy("TEAM REQUEST DECLINED", "အသင်းဝင်ခွင့် ငြင်းပယ်ပြီး") : copy("REQUEST DECLINED", "တောင်းဆိုချက် ငြင်းပယ်ပြီး"),
+          title: isTeamMembership
+            ? copy(`Your request to join ${teamName} was not accepted`, `${teamName} အသင်းဝင်ခွင့်တောင်းဆိုချက်ကို လက်မခံပါ`)
+            : copy(`Your request for ${matchTitle} was not accepted`, `${matchTitle} ပွဲအတွက် သင့်တောင်းဆိုချက်ကို မအတည်ပြုပါ`),
+          body: isTeamMembership
+            ? copy("Try another active team nearby.", "အနီးအနားရှိ အခြားဖွင့်ထားသောအသင်းကို ရှာကြည့်ပါ။")
+            : copy("Try another open match nearby.", "အနီးအနားရှိ အခြားဖွင့်ထားသောပွဲကို ရှာကြည့်ပါ။"),
+        };
+      case "join_waitlisted":
+        return {
+          icon: "…",
+          label: copy("WAITING LIST", "စောင့်ဆိုင်းစာရင်း"),
+          title: copy(`You are on the waiting list for ${matchTitle}`, `${matchTitle} ပွဲအတွက် စောင့်ဆိုင်းစာရင်းတွင် သင်ပါဝင်နေသည်`),
+          body: copy("We will let you know if a space opens.", "နေရာလွတ်လာလျှင် သင့်ကို အသိပေးပါမည်။"),
+        };
+      case "participation_cancelled":
+        return {
+          icon: "!",
+          label: copy("PARTICIPATION CANCELLED", "ပါဝင်မှု ပယ်ဖျက်ပြီး"),
+          title: copy(`Your participation in ${matchTitle} was cancelled`, `${matchTitle} ပွဲအတွက် သင့်ပါဝင်မှုကို ပယ်ဖျက်လိုက်ပါပြီ`),
+          body: copy("Check the match room for the latest details.", "နောက်ဆုံးအချက်အလက်များအတွက် ပွဲခန်းကို ကြည့်ပါ။"),
+        };
+      case "participant_cancelled":
+        return {
+          icon: "−",
+          label: copy("PARTICIPANT CANCELLED", "ပါဝင်သူ ပယ်ဖျက်ပြီး"),
+          title: copy(`${participantName} cancelled their spot in ${matchTitle}`, `${participantName} သည် ${matchTitle} ပွဲတွင် ၎င်း၏နေရာကို ပယ်ဖျက်လိုက်ပါပြီ`),
+          body: notification.payload.wasConfirmed
+            ? copy("A confirmed spot may now be available.", "အတည်ပြုထားသောနေရာတစ်ခု လွတ်လာနိုင်ပါသည်။")
+            : copy("Their pending request has been withdrawn.", "၎င်း၏ စောင့်ဆိုင်းနေသောတောင်းဆိုချက်ကို ပြန်ရုပ်သိမ်းလိုက်ပါပြီ။"),
+        };
+      case "match_reminder":
+        return {
+          icon: "◷",
+          label: copy("MATCH REMINDER", "ပွဲသတိပေးချက်"),
+          title: copy(`${matchTitle} starts within 24 hours`, `${matchTitle} ပွဲသည် ၂၄ နာရီအတွင်း စတင်မည်`),
+          body: `${formatNotificationDate(notification.payload.startsAt)} · ${notificationPayloadText(notification, "venue", copy("Venue to be confirmed", "ကွင်းအတည်ပြုရန်လိုသည်"))}`,
+        };
+      case "venue_changed":
+        return {
+          icon: "⌖",
+          label: copy("VENUE UPDATED", "ကွင်းပြောင်းလဲပြီး"),
+          title: copy(`The venue changed for ${matchTitle}`, `${matchTitle} ပွဲ၏ ကွင်းပြောင်းလဲပြီးပါပြီ`),
+          body: `${notificationPayloadText(notification, "newVenue", copy("New venue", "ကွင်းအသစ်"))} · ${notificationPayloadText(notification, "newArea", copy("Township to be confirmed", "မြို့နယ်အတည်ပြုရန်လိုသည်"))}`,
+        };
+      case "schedule_changed":
+        return {
+          icon: "◷",
+          label: copy("TIME UPDATED", "အချိန်ပြောင်းလဲပြီး"),
+          title: copy(`The schedule changed for ${matchTitle}`, `${matchTitle} ပွဲ၏ အချိန်ပြောင်းလဲပြီးပါပြီ`),
+          body: formatNotificationDate(notification.payload.newStartsAt),
+        };
+      case "match_cancelled":
+        return {
+          icon: "×",
+          label: copy("MATCH CANCELLED", "ပွဲပယ်ဖျက်ပြီး"),
+          title: copy(`${matchTitle} was cancelled`, `${matchTitle} ပွဲကို ပယ်ဖျက်လိုက်ပါပြီ`),
+          body: copy("Please check Find Matches for another game.", "အခြားပွဲတစ်ပွဲအတွက် ပွဲရှာရန်စာမျက်နှာကို ကြည့်ပါ။"),
+        };
+      case "announcement":
+      default:
+        return {
+          icon: "•",
+          label: copy("MATCH ANNOUNCEMENT", "ပွဲကြေညာချက်"),
+          title: copy(`New update for ${matchTitle}`, `${matchTitle} ပွဲအတွက် အချက်အလက်အသစ်`),
+          body: notificationPayloadText(notification, "body", copy("Open the match room to read the update.", "အချက်အလက်ကိုဖတ်ရန် ပွဲခန်းကို ဖွင့်ပါ။")),
+        };
+    }
+  }
+
   async function loadMatchRoomState(matchId: string) {
     setMatchRoomLoading(true);
     const { data, error } = await supabase.rpc("rpc_get_match_room_state", { p_match_id: matchId });
@@ -815,6 +1096,7 @@ export default function Home() {
       loadSavedMatches(data.user);
       loadTeams(data.user);
       loadIncomingCaptainTransfers(data.user);
+      loadNotifications(data.user);
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -825,6 +1107,7 @@ export default function Home() {
       loadSavedMatches(nextUser);
       loadTeams(nextUser);
       loadIncomingCaptainTransfers(nextUser);
+      loadNotifications(nextUser);
     });
 
     async function loadMatches() {
@@ -1823,6 +2106,9 @@ export default function Home() {
     setTeamMembers([]);
     setTeamRequests([]);
     setIncomingCaptainTransfers([]);
+    setNotifications([]);
+    setNotificationsOpen(false);
+    setNotificationsUnavailable(false);
     setActiveTab("explore");
     notify(language === "MM" ? "အကောင့်ထွက်ပြီးပါပြီ" : "Signed out");
   }
@@ -2057,7 +2343,6 @@ export default function Home() {
 
   const navItems = [
     ["explore", "⌂", t("Explore")],
-    ["map", "⌖", t("Map")],
     ["teams", "♟", t("Teams")],
     ["create", "+", t("Create")],
     ["matches", "▣", t("Matches")],
@@ -2083,6 +2368,12 @@ export default function Home() {
     if (openRoom) window.location.assign(`/matches/${match.id}`);
   }
 
+  function showMatchMap() {
+    setActiveTab("explore");
+    setDiscoverView("map");
+    window.requestAnimationFrame(() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
   return (
     <main className="app-shell" lang={language === "MM" ? "my" : "en"}>
       <header className="topbar">
@@ -2096,7 +2387,6 @@ export default function Home() {
 
         <nav className="desktop-nav" aria-label={language === "MM" ? "အဓိက လမ်းညွှန်" : "Primary navigation"}>
           <button className={activeTab === "explore" ? "active" : ""} onClick={() => navigate("explore")}>{t("Find matches")}</button>
-          <button className={activeTab === "map" ? "active" : ""} onClick={() => navigate("map")}>{t("Venues")}</button>
           <button className={activeTab === "teams" ? "active" : ""} onClick={() => navigate("teams")}>{t("Teams")}</button>
           <button className={activeTab === "matches" ? "active" : ""} onClick={() => navigate("matches")}>{t("My matches")}</button>
         </nav>
@@ -2105,9 +2395,66 @@ export default function Home() {
           <button className="language" onClick={() => setLanguage(language === "EN" ? "MM" : "EN")} aria-label={language === "MM" ? "ဘာသာစကားပြောင်းရန်" : "Change language"}>
             {language === "EN" ? "မြန်မာ" : "EN"}
           </button>
-          <button className="notification" onClick={() => notify(language === "MM" ? "အသိပေးချက်အားလုံး ဖတ်ပြီးပါပြီ" : "You're all caught up")} aria-label={language === "MM" ? "အသိပေးချက်များ" : "Notifications"}>
-            <span>3</span>⌁
-          </button>
+          <div className="notification-menu">
+            <button
+              className="notification"
+              onClick={toggleNotifications}
+              aria-label={language === "MM" ? "အသိပေးချက်များ" : "Notifications"}
+              aria-expanded={notificationsOpen}
+              aria-controls="notification-center"
+            >
+              {user && unreadNotificationCount > 0 && <span>{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span>}⌁
+            </button>
+            {notificationsOpen && (
+              <section className="notification-center" id="notification-center" aria-label={copy("Notification center", "အသိပေးချက်စင်တာ")}>
+                <header className="notification-center-header">
+                  <div>
+                    <span>{copy("IN-APP ALERTS", "အက်ပ်အတွင်း အသိပေးချက်များ")}</span>
+                    <h2>{copy("NOTIFICATIONS", "အသိပေးချက်များ")}</h2>
+                  </div>
+                  <button
+                    className="notification-mark-all"
+                    onClick={() => void markNotificationsRead()}
+                    disabled={!unreadNotificationCount || notificationsBusy || notificationsUnavailable}
+                  >
+                    {notificationsBusy ? copy("SAVING…", "သိမ်းနေသည်…") : copy("MARK ALL READ", "အားလုံးဖတ်ပြီး")}
+                  </button>
+                </header>
+
+                <div className="notification-center-body">
+                  {notificationsLoading && <p className="notification-center-state">{copy("Loading your latest alerts…", "နောက်ဆုံးအသိပေးချက်များကို တင်နေသည်…")}</p>}
+                  {!notificationsLoading && notificationsUnavailable && <p className="notification-center-state">{copy("Notifications are being prepared. Refresh in a moment to try again.", "အသိပေးချက်များကို ပြင်ဆင်နေပါသည်။ ခဏနေရင် ပြန်လည်စစ်ဆေးပါ။")}</p>}
+                  {!notificationsLoading && !notificationsUnavailable && !notifications.length && <p className="notification-center-state">{copy("You are all caught up. Match updates and reminders will appear here.", "အသိပေးချက်အသစ်မရှိသေးပါ။ ပွဲအပြောင်းအလဲများနှင့် သတိပေးချက်များကို ဤနေရာတွင် မြင်ရပါမည်။")}</p>}
+                  {!notificationsLoading && !notificationsUnavailable && notificationGroups.map((group) => (
+                    <section className="notification-group" key={group.key}>
+                      <h3>{group.label}</h3>
+                      <div>
+                        {group.notifications.map((notification) => {
+                          const item = getNotificationCopy(notification);
+                          return (
+                            <button
+                              className={`notification-item ${notification.readAt ? "" : "unread"}`}
+                              onClick={() => void openNotification(notification)}
+                              key={notification.id}
+                            >
+                              <span className="notification-item-icon" aria-hidden="true">{item.icon}</span>
+                              <span className="notification-item-copy">
+                                <small>{item.label}</small>
+                                <b>{item.title}</b>
+                                <span className="notification-item-body">{item.body}</span>
+                                <time dateTime={notification.createdAt}>{formatNotificationDate(notification.createdAt)}</time>
+                              </span>
+                              {notification.matchId && <i aria-hidden="true">→</i>}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
           <button className="avatar" onClick={() => navigate("profile")} aria-label={language === "MM" ? "ကိုယ်ရေးအကျဉ်းဖွင့်ရန်" : "Open profile"}>{user?.email?.slice(0, 1).toUpperCase() ?? "→"}</button>
         </div>
       </header>
@@ -2146,7 +2493,7 @@ export default function Home() {
               <div className="player-token p1">7</div>
               <div className="player-token p2">10</div>
               <div className="player-token p3">1</div>
-              <button className="venue-ticket" onClick={() => setActiveTab("map")}>
+              <button className="venue-ticket" onClick={showMatchMap}>
                 <span>{t("TONIGHT")}</span>
                 <b>{t("THUWUNNA")}</b>
                 <small>{t("View on map")} →</small>
@@ -2210,12 +2557,12 @@ export default function Home() {
                 <h2>{t("PLAY THIS WEEK")}</h2>
               </div>
               <div className="view-switch" aria-label={language === "MM" ? "မြင်ကွင်းရွေးချယ်မှုများ" : "View options"}>
-                <button className="active">▤ {t("List")}</button>
-                <button onClick={() => setActiveTab("map")}>⌖ {t("Map")}</button>
+                <button className={discoverView === "list" ? "active" : ""} onClick={() => setDiscoverView("list")}>▤ {t("List")}</button>
+                <button className={discoverView === "map" ? "active" : ""} onClick={() => setDiscoverView("map")}>⌖ {t("Map")}</button>
               </div>
             </div>
 
-            <div className="discovery-grid">
+            {discoverView === "list" && <div className="discovery-grid">
               <div className="match-list">
                 {matchesLoading && (
                   <div className="empty-state loading-state"><b>{language === "MM" ? "ပွဲများတင်နေသည်..." : "Loading matches..."}</b><span>{language === "MM" ? "နေ့ရက်နှင့်အချိန်မှန်များကို ပြင်ဆင်နေသည်" : "Preparing the latest dates and times."}</span></div>
@@ -2272,7 +2619,25 @@ export default function Home() {
                   {focusedMapMatch ? <><div><small>{copy("SELECTED MATCH", "ရွေးထားသောပွဲ")}</small><b>{t(focusedMapMatch.title)}</b><span>{t(focusedMapMatch.venue)} · {t(focusedMapMatch.area)}</span></div><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("VIEW MATCH", "ပွဲကြည့်ရန်")} →</button></> : <div><small>{copy("MATCH MAP", "ပွဲမြေပုံ")}</small><b>{copy("No matching games", "ကိုက်ညီသောပွဲမရှိ")}</b></div>}
                 </div>
               </aside>
-            </div>
+            </div>}
+
+            {discoverView === "map" && (
+              <div className="full-map-layout explore-map-layout">
+                <div className="venue-list match-map-list">
+                  {mapMatches.length ? mapMatches.map((match, index) => (
+                    <button className={focusedMapMatch?.id === match.id ? "active" : ""} key={match.id} onClick={() => focusMatchOnMap(match)}>
+                      <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(match.title)}</b><small>{t(match.venue)} · {t(match.area)}</small></div><em>→</em>
+                    </button>
+                  )) : <div className="map-list-empty">{copy("No matches match the current filters.", "လက်ရှိစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိပါ။")}</div>}
+                </div>
+                <div className="map-large">
+                  <div className="map-canvas large-map-canvas">
+                    {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match); }} onOpenMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, true); }} openMatchLabel={copy("Open match", "ပွဲဖွင့်ရန်")} /> : <div className="map-no-results">{copy("Adjust your filters to see matches on the map.", "မြေပုံတွင် ပွဲများကြည့်ရန် စစ်ထုတ်မှုများကို ပြင်ပါ။")}</div>}
+                  </div>
+                  {focusedMapMatch && <div className="map-floating-card"><span>{t(focusedMapMatch.area)}</span><b>{t(focusedMapMatch.title)}</b><small>{t(focusedMapMatch.venue)} · {focusedMapMatch.time}</small><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("OPEN MATCH", "ပွဲဖွင့်ရန်")} →</button></div>}
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="how-it-works">
@@ -2281,27 +2646,6 @@ export default function Home() {
             <div><span>03</span><b>{t("SHOW UP & PLAY")}</b><p>{t("Get directions, reminders and your roster.")}</p></div>
           </section>
         </>
-      )}
-
-      {activeTab === "map" && (
-        <section className="standalone-view map-view">
-          <div className="view-intro"><span>{copy("DISCOVER MATCHES", "ပွဲများရှာဖွေရန်")}</span><h1>{copy("MATCH MAP", "ပွဲမြေပုံ")}</h1><p>{copy("The map and list use the same active filters. Choose any pin to open its match room.", "မြေပုံနှင့် စာရင်းသည် တူညီသော စစ်ထုတ်မှုများကို အသုံးပြုပါသည်။ ပွဲခန်းဖွင့်ရန် ပင်တံတစ်ခုကို ရွေးပါ။")}</p></div>
-          <div className="full-map-layout">
-            <div className="venue-list match-map-list">
-              {mapMatches.length ? mapMatches.map((match, index) => (
-                <button className={focusedMapMatch?.id === match.id ? "active" : ""} key={match.id} onClick={() => focusMatchOnMap(match)}>
-                  <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(match.title)}</b><small>{t(match.venue)} · {t(match.area)}</small></div><em>→</em>
-                </button>
-              )) : <div className="map-list-empty">{copy("No matches match the current filters.", "လက်ရှိစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိပါ။")}</div>}
-            </div>
-            <div className="map-large">
-              <div className="map-canvas large-map-canvas">
-                {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match); }} onOpenMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match, true); }} openMatchLabel={copy("Open match", "ပွဲဖွင့်ရန်")} /> : <div className="map-no-results">{copy("Adjust your filters to see matches on the map.", "မြေပုံတွင် ပွဲများကြည့်ရန် စစ်ထုတ်မှုများကို ပြင်ပါ။")}</div>}
-              </div>
-              {focusedMapMatch && <div className="map-floating-card"><span>{t(focusedMapMatch.area)}</span><b>{t(focusedMapMatch.title)}</b><small>{t(focusedMapMatch.venue)} · {focusedMapMatch.time}</small><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("OPEN MATCH", "ပွဲဖွင့်ရန်")} →</button></div>}
-            </div>
-          </div>
-        </section>
       )}
 
       {activeTab === "matches" && (

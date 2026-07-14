@@ -86,7 +86,7 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Filter by skill level
 - `[x]` Filter by cost
 - `[x]` Filter by available slots
-- `[x]` Map and list views
+- `[x]` Map and list views in Find Matches (the separate Venues tab was merged)
 - `[x]` Clear Players needed and Opponent needed labels
 - `[x]` Save a match
 - `[x]` Share a match
@@ -118,14 +118,14 @@ Primary home-screen action: **Find a match near you.**
 
 ### 7. Notifications
 
-- `[ ]` In-app notification center
-- `[ ]` Join-request alerts
-- `[ ]` Acceptance notifications
-- `[ ]` Rejection notifications
-- `[ ]` Match reminders
-- `[ ]` Venue-change alerts
-- `[ ]` Schedule-change alerts
-- `[ ]` Cancellation notifications
+- `[x]` In-app notification center
+- `[x]` Join-request alerts for matches and team membership
+- `[x]` Acceptance notifications
+- `[x]` Rejection notifications
+- `[~]` Match reminders when a signed-in player opens the app within 24 hours of a match
+- `[~]` Venue-change alerts via the protected match logistics API
+- `[~]` Schedule-change alerts via the protected match logistics API
+- `[~]` Cancellation notifications via the protected match cancellation API
 - `[ ]` Push notifications later
 
 ### 8. Trust And Safety
@@ -201,14 +201,8 @@ Primary home-screen action: **Find a match near you.**
 
 ## Next Slice
 
-Start with **Accounts and Profiles**:
+Finish **notification delivery and match logistics**:
 
-- `[x]` Create profile setup screen after login
-- `[x]` Create edit profile screen
-- `[x]` Save/read profile data from Supabase
-- `[x]` Remove role selector; every player can host or join
-- `[x]` Add state/region, district/city, township, position, skill level, and availability fields
-- `[x]` Use MIMU v9.4 township metadata from Supabase locations
-- `[x]` Replace photo URL input with Supabase Storage upload
-- `[x]` Keep emergency/contact fields private
-- `[x]` Apply English/Myanmar translations to every new field
+- `[ ]` Add captain-facing venue, time, and cancellation controls in the match room
+- `[ ]` Connect those controls to the protected logistics and cancellation notification APIs
+- `[ ]` Add a server-scheduled reminder job before push/SMS delivery
