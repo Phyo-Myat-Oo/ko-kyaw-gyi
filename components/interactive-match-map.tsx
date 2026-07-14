@@ -19,6 +19,7 @@ type InteractiveMatchMapProps = {
   matches: InteractiveMatchMapItem[];
   focusedMatchId: string | null;
   onSelectMatch: (match: InteractiveMatchMapItem) => void;
+  onOpenMatch: (match: InteractiveMatchMapItem) => void;
   className?: string;
   openMatchLabel: string;
 };
@@ -58,7 +59,7 @@ function FocusMatch({ match }: { match: InteractiveMatchMapItem | null }) {
   return null;
 }
 
-export default function InteractiveMatchMap({ matches, focusedMatchId, onSelectMatch, className, openMatchLabel }: InteractiveMatchMapProps) {
+export default function InteractiveMatchMap({ matches, focusedMatchId, onSelectMatch, onOpenMatch, className, openMatchLabel }: InteractiveMatchMapProps) {
   const bounds = useMemo<[number, number][]>(
     () => matches.map((match) => [match.latitude, match.longitude] as [number, number]),
     [matches],
@@ -101,7 +102,7 @@ export default function InteractiveMatchMap({ matches, focusedMatchId, onSelectM
                   <b>{match.title}</b>
                   <span>{match.venue} · {match.area}</span>
                   <small>{match.time}</small>
-                  <button type="button" onClick={() => onSelectMatch(match)}>{openMatchLabel} →</button>
+                  <button type="button" onClick={(event) => { event.stopPropagation(); onOpenMatch(match); }}>{openMatchLabel} →</button>
                 </div>
               </Popup>
             </CircleMarker>
