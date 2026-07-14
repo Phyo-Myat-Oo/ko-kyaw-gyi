@@ -105,16 +105,16 @@ Primary home-screen action: **Find a match near you.**
 
 ### 6. Match Room
 
-- `[~]` Match room UI
-- `[ ]` Dedicated route for every match: `/matches/[id]`
-- `[ ]` Match details
-- `[ ]` Teams and player roster
-- `[ ]` Venue directions
-- `[ ]` Organizer contact
-- `[ ]` Announcements
-- `[ ]` Participation status
-- `[ ]` Match countdown
-- `[ ]` Shareable match link
+- `[x]` Match room UI
+- `[x]` Dedicated route for every match: `/matches/[id]`
+- `[x]` Match details
+- `[x]` Teams and player roster
+- `[x]` Venue directions
+- `[x]` Organizer contact for confirmed participants and match managers
+- `[x]` Captain announcements
+- `[x]` Participation status
+- `[x]` Match countdown
+- `[x]` Shareable match link
 
 ### 7. Notifications
 
