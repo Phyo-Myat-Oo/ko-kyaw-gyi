@@ -2229,7 +2229,7 @@ export default function Home() {
                   const saved = savedMatchIds.includes(match.id);
                   return (
                     <article className={`match-card ${match.accent}`} key={match.id}>
-                      <button className="card-main" onClick={() => focusMatchOnMap(match, true)}>
+                      <button className="card-main" onClick={() => focusMatchOnMap(match)}>
                         <div className="date-block"><b>{t(match.date)}</b><span>{match.time}</span></div>
                         <div className="match-info">
                           <div className="match-tags">
@@ -2252,6 +2252,7 @@ export default function Home() {
                         <div className="match-utility-actions">
                           <button className={saved ? "saved" : ""} onClick={() => toggleSaveMatch(match)} aria-label={saved ? copy("Remove saved match", "သိမ်းထားသောပွဲမှ ဖယ်ရှားရန်") : copy("Save match", "ပွဲသိမ်းရန်")}>{saved ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button>
                           <button onClick={() => shareMatch(match)} aria-label={copy("Share match", "ပွဲမျှဝေရန်")}>↗ {copy("SHARE", "မျှဝေရန်")}</button>
+                          <button onClick={() => focusMatchOnMap(match, true)} aria-label={copy("View match room", "ပွဲခန်းကြည့်ရန်")}>→ {copy("VIEW", "ကြည့်မည်")}</button>
                         </div>
                       </div>
                     </article>
