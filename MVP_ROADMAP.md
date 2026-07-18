@@ -63,6 +63,20 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Assign co-captain
 - `[x]` Mark team as looking for players
 
+### 2.1 Direct Team Challenges
+
+- `[ ]` Challenge Team action from team search results and team details
+- `[ ]` Select which managed team is sending the challenge
+- `[ ]` Propose match date, starting time, venue, township, format, duration, and cost
+- `[ ]` Add an optional challenge message and rules
+- `[ ]` Notify the challenged team captain and co-captain
+- `[ ]` Accept a team challenge
+- `[ ]` Reject a team challenge
+- `[ ]` Suggest changes to a challenge before accepting
+- `[ ]` Track sent and received challenge status
+- `[ ]` Automatically create the match and Match Room after acceptance
+- `[ ]` Notify both teams when a challenge is accepted, rejected, changed, or withdrawn
+
 ### 3. Create A Match
 
 - `[x]` Create match UI
