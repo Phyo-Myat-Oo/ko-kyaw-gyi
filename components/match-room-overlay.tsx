@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useAppLanguage } from "@/lib/use-app-language";
 
 type MatchRoomOverlayProps = {
   children: ReactNode;
@@ -19,7 +20,12 @@ const focusableSelector = [
 
 export default function MatchRoomOverlay({ children }: MatchRoomOverlayProps) {
   const router = useRouter();
+  const [language] = useAppLanguage();
   const overlayRef = useRef<HTMLDivElement>(null);
+
+  function closeRoom() {
+    router.back();
+  }
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -37,7 +43,7 @@ export default function MatchRoomOverlay({ children }: MatchRoomOverlayProps) {
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
       event.preventDefault();
-      router.back();
+      closeRoom();
       return;
     }
     if (event.key !== "Tab" || !overlayRef.current) return;
@@ -70,6 +76,11 @@ export default function MatchRoomOverlay({ children }: MatchRoomOverlayProps) {
       role="dialog"
       tabIndex={-1}
     >
+      <div className="spa-match-toolbar">
+        <button className="spa-match-close" onClick={closeRoom} aria-label={language === "MM" ? "ပွဲများသို့ ပြန်သွားရန်" : "Back to matches"}>
+          <span aria-hidden="true">←</span> {language === "MM" ? "ပွဲများသို့ ပြန်မည်" : "BACK TO MATCHES"}
+        </button>
+      </div>
       {children}
     </div>
   );

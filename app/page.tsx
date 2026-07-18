@@ -2366,7 +2366,7 @@ export default function Home() {
   ];
 
   function navigate(tab: string) {
-    if (window.location.pathname.startsWith("/matches/")) router.push("/");
+    if (window.location.pathname.startsWith("/matches/")) router.back();
     if (tab === "create") {
       openCreate();
       return;
