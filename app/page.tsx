@@ -1213,8 +1213,14 @@ export default function Home() {
 
     loadLocations();
     loadMatches();
+    const handleMatchesChanged = () => {
+      setMatchesLoading(true);
+      void loadMatches();
+    };
+    window.addEventListener("ko-kyaw-gyi-matches-changed", handleMatchesChanged);
     return () => {
       mounted = false;
+      window.removeEventListener("ko-kyaw-gyi-matches-changed", handleMatchesChanged);
       authListener.subscription.unsubscribe();
     };
   }, [language, supabase]);

@@ -117,6 +117,8 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Participation status
 - `[x]` Match countdown
 - `[x]` Shareable match link
+- `[x]` Captain controls for venue, township, date, time, and notes
+- `[x]` Two-step captain match cancellation control
 
 ### 7. Notifications
 
@@ -124,10 +126,10 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Join-request alerts for matches and team membership
 - `[x]` Acceptance notifications
 - `[x]` Rejection notifications
-- `[~]` Match reminders when a signed-in player opens the app within 24 hours of a match
-- `[~]` Venue-change alerts via the protected match logistics API
-- `[~]` Schedule-change alerts via the protected match logistics API
-- `[~]` Cancellation notifications via the protected match cancellation API
+- `[~]` Scheduled 24-hour match reminders (migration ready; production Cron deployment requires Supabase CLI login)
+- `[x]` Venue-change alerts through captain Match Room controls and the protected logistics API
+- `[x]` Schedule-change alerts through captain Match Room controls and the protected logistics API
+- `[x]` Cancellation notifications through a two-step captain control and the protected cancellation API
 - `[ ]` Push notifications later
 
 ### 8. Trust And Safety
@@ -205,6 +207,6 @@ Primary home-screen action: **Find a match near you.**
 
 Finish **notification delivery and match logistics**:
 
-- `[ ]` Add captain-facing venue, time, and cancellation controls in the match room
-- `[ ]` Connect those controls to the protected logistics and cancellation notification APIs
-- `[ ]` Add a server-scheduled reminder job before push/SMS delivery
+- `[x]` Add captain-facing venue, time, and cancellation controls in the match room
+- `[x]` Connect those controls to the protected logistics and cancellation notification APIs
+- `[~]` Add a server-scheduled reminder job before push/SMS delivery (migration ready; Supabase CLI login required to deploy)
