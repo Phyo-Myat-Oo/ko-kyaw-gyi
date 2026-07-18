@@ -140,7 +140,7 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Join-request alerts for matches and team membership
 - `[x]` Acceptance notifications
 - `[x]` Rejection notifications
-- `[~]` Scheduled 24-hour match reminders (migration ready; production Cron deployment requires Supabase CLI login)
+- `[x]` Scheduled 24-hour match reminders (production Cron runs every 15 minutes)
 - `[x]` Venue-change alerts through captain Match Room controls and the protected logistics API
 - `[x]` Schedule-change alerts through captain Match Room controls and the protected logistics API
 - `[x]` Cancellation notifications through a two-step captain control and the protected cancellation API
@@ -219,8 +219,9 @@ Primary home-screen action: **Find a match near you.**
 
 ## Next Slice
 
-Finish **notification delivery and match logistics**:
+Build **Direct Team Challenges**:
 
-- `[x]` Add captain-facing venue, time, and cancellation controls in the match room
-- `[x]` Connect those controls to the protected logistics and cancellation notification APIs
-- `[~]` Add a server-scheduled reminder job before push/SMS delivery (migration ready; Supabase CLI login required to deploy)
+- `[ ]` Add a Challenge Team action to team search results and team details
+- `[ ]` Let the sender choose a managed team and propose match logistics
+- `[ ]` Add accept, reject, change-request, and withdrawal flows with notifications
+- `[ ]` Create the match and Match Room automatically after acceptance
