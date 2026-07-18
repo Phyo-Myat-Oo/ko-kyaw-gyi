@@ -247,7 +247,6 @@ export default function MatchRoomPage() {
     supabase
       .from("locations")
       .select("id,region,district,township")
-      .eq("country_code", "MM")
       .order("region", { ascending: true })
       .order("district", { ascending: true })
       .order("township", { ascending: true })
