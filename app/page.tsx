@@ -2634,7 +2634,7 @@ export default function Home() {
                         <div className="match-utility-actions">
                           <button className={saved ? "saved" : ""} onClick={() => toggleSaveMatch(match)} aria-label={saved ? copy("Remove saved match", "သိမ်းထားသောပွဲမှ ဖယ်ရှားရန်") : copy("Save match", "ပွဲသိမ်းရန်")}>{saved ? `★ ${copy("SAVED", "သိမ်းပြီး")}` : `☆ ${copy("SAVE", "သိမ်းရန်")}`}</button>
                           <button onClick={() => shareMatch(match)} aria-label={copy("Share match", "ပွဲမျှဝေရန်")}>↗ {copy("SHARE", "မျှဝေရန်")}</button>
-                          <button onClick={() => focusMatchOnMap(match, true)} aria-label={copy("Open match room", "ပွဲခန်းဖွင့်ရန်")}>→ {copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်ရန်")}</button>
+                          {!isOwnTeamMatch && <button onClick={() => focusMatchOnMap(match, true)} aria-label={copy("Open match room", "ပွဲခန်းဖွင့်ရန်")}>→ {copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်ရန်")}</button>}
                         </div>
                       </div>
                     </article>
