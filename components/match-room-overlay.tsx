@@ -24,11 +24,13 @@ export default function MatchRoomOverlay({ children }: MatchRoomOverlayProps) {
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    document.body.classList.add("match-room-open");
     const frame = window.requestAnimationFrame(() => overlayRef.current?.focus());
 
     return () => {
       window.cancelAnimationFrame(frame);
       document.body.style.overflow = previousOverflow;
+      document.body.classList.remove("match-room-open");
     };
   }, []);
 
