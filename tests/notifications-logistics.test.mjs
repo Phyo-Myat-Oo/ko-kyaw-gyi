@@ -30,4 +30,3 @@ test("match room exposes protected captain logistics controls", async () => {
   assert.match(page, /role="alert"/);
   assert.match(page, /ko-kyaw-gyi-matches-changed/);
 });
-
