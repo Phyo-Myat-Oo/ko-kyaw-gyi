@@ -5,6 +5,7 @@ import "@fontsource/noto-sans-myanmar/600.css";
 import "@fontsource/noto-sans-myanmar/700.css";
 import "@fontsource/noto-sans-myanmar/800.css";
 import "./globals.css";
+import { AppLanguageProvider } from "@/lib/use-app-language";
 
 export const metadata: Metadata = {
   title: "Ko Kyaw Gyi — Myanmar Futsal Matchmaking",
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children, modal }: Readonly<{ children: React.ReactNode; modal: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}{modal}</body>
+      <body><AppLanguageProvider>{children}{modal}</AppLanguageProvider></body>
     </html>
   );
 }

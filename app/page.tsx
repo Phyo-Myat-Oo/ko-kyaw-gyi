@@ -5,6 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
+import { useAppLanguage } from "@/lib/use-app-language";
 
 const InteractiveMatchMap = dynamic(() => import("@/components/interactive-match-map"), { ssr: false });
 
@@ -678,7 +679,7 @@ export default function Home() {
   const [matchForm, setMatchForm] = useState<MatchForm>(createEmptyMatchForm);
   const [matchBusy, setMatchBusy] = useState(false);
   const [matchError, setMatchError] = useState("");
-  const [language, setLanguage] = useState<"EN" | "MM">("EN");
+  const [language, setLanguage] = useAppLanguage();
   const [toast, setToast] = useState("");
   const [user, setUser] = useState<User | null>(null);
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);

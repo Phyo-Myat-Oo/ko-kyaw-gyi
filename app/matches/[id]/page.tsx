@@ -5,6 +5,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
+import { useAppLanguage } from "@/lib/use-app-language";
 
 type Participant = {
   id: string;
@@ -95,7 +96,7 @@ export default function MatchRoomPage() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
   ), []);
-  const [language, setLanguage] = useState<"EN" | "MM">("EN");
+  const [language, setLanguage] = useAppLanguage();
   const [user, setUser] = useState<User | null>(null);
   const [room, setRoom] = useState<RoomPayload | null>(null);
   const [managedTeams, setManagedTeams] = useState<ManagedTeam[]>([]);
@@ -271,10 +272,10 @@ export default function MatchRoomPage() {
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${match.venue}, ${match.area}, Myanmar`)}`;
 
   return (
-    <main className="room-page">
+    <main className="room-page" lang={language === "MM" ? "my" : "en"}>
       <header className="room-page-header">
         <Link href="/" className="room-back">← {copy("ALL MATCHES", "ပွဲအားလုံး")}</Link>
-        <div className="room-language"><button className={language === "EN" ? "active" : ""} onClick={() => setLanguage("EN")}>EN</button><button className={language === "MM" ? "active" : ""} onClick={() => setLanguage("MM")}>မြန်မာ</button></div>
+        <button className="language" onClick={() => setLanguage(language === "EN" ? "MM" : "EN")} aria-label={language === "MM" ? "ဘာသာစကားပြောင်းရန်" : "Change language"}>{language === "EN" ? "မြန်မာ" : "EN"}</button>
       </header>
 
       <section className="room-hero-band">
