@@ -108,6 +108,7 @@ Primary home-screen action: **Find a match near you.**
 
 - `[x]` Match room UI
 - `[x]` Dedicated route for every match: `/matches/[id]`
+- `[x]` SPA route overlay that preserves Find Matches filters, map state, and browser Back behavior
 - `[x]` Match details
 - `[x]` Teams and player roster
 - `[x]` Venue directions

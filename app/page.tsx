@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 
 const InteractiveMatchMap = dynamic(() => import("@/components/interactive-match-map"), { ssr: false });
 
@@ -645,6 +646,7 @@ function isDatabaseUuid(value: string) {
 }
 
 export default function Home() {
+  const router = useRouter();
   const supabase = useMemo(
     () => createBrowserClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -929,7 +931,7 @@ export default function Home() {
   async function openNotification(notification: InAppNotification) {
     if (!notification.readAt) await markNotificationsRead([notification.id]);
     setNotificationsOpen(false);
-    if (notification.matchId) window.location.assign(`/matches/${notification.matchId}`);
+    if (notification.matchId) router.push(`/matches/${notification.matchId}`);
     else if (notification.payload.scope === "team") {
       setActiveTab("teams");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2363,6 +2365,7 @@ export default function Home() {
   ];
 
   function navigate(tab: string) {
+    if (window.location.pathname.startsWith("/matches/")) router.push("/");
     if (tab === "create") {
       openCreate();
       return;
@@ -2378,7 +2381,7 @@ export default function Home() {
   function focusMatchOnMap(match: Match, openRoom = false) {
     setSelectedMapMatchId(match.id);
     setSelectedVenueId(match.venueId);
-    if (openRoom) window.location.assign(`/matches/${match.id}`);
+    if (openRoom) router.push(`/matches/${match.id}`);
   }
 
   function isMyTeamMatch(match: Match) {
@@ -2683,7 +2686,7 @@ export default function Home() {
               <h2>{t("Friday Night Five")}</h2>
               <p>{t("Today")} · 7:00 PM · {t("Thuwunna Futsal Arena")}</p>
               <div className="roster"><span>MT</span><span>KA</span><span>ZN</span><span>HP</span><span className="open">+2</span></div>
-              <button onClick={() => matches[0] && window.location.assign(`/matches/${matches[0].id}`)}>{t("OPEN MATCH ROOM")} →</button>
+              <button onClick={() => matches[0] && focusMatchOnMap(matches[0], true)}>{t("OPEN MATCH ROOM")} →</button>
             </div>
             <div className="activity-panel"><span>{t("RECENT ACTIVITY")}</span><ul><li><b>{t("Spot confirmed")}</b><small>{t("Friday Night Five")} · {language === "MM" ? "လွန်ခဲ့သော ၁၂ မိနစ်" : "12 min ago"}</small></li><li><b>{t("Captain sent an update")}</b><small>{t("Bring a dark jersey")} · {language === "MM" ? "လွန်ခဲ့သော ၁ နာရီ" : "1 hr ago"}</small></li><li><b>{t("Fair-play rating received")}</b><small>{t("Weekend Kickabout")} · {language === "MM" ? "လွန်ခဲ့သော ၂ ရက်" : "2 days ago"}</small></li></ul></div>
           </div>
