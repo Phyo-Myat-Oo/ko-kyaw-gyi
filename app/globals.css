@@ -315,3 +315,72 @@ a { color: inherit; text-decoration: none; }
   .trust-match-summary, .safety-metrics { grid-template-columns: 1fr; }.trust-match-summary>div, .safety-metrics>div { border-right: 0; border-bottom: 1px solid #394133; }.trust-match-summary>div:last-child, .safety-metrics>div:last-child { border-bottom: 0; }.trust-player-list>article { grid-template-columns: 1fr; }.trust-attendance-state, .trust-attendance-actions { justify-self: start; }.trust-player-actions { grid-column: auto; }.trust-rating { width: 100%; }.trust-rating button { flex: 1; }.trust-report-form { grid-template-columns: 1fr; }.trust-report-form label, .trust-report-form>div, .trust-report-form>p { grid-column: auto; }
   .safety-page { width: 100vw; max-width: 100vw; overflow-x: hidden; padding-left: 13px; padding-right: 13px; }.safety-page>* { width: 100%; max-width: 100%; min-width: 0; }.safety-header { min-height: 66px; }.safety-hero { padding-top: 38px; }.safety-hero h1 { max-width: 100%; overflow-wrap: anywhere; font-size: 44px; line-height: .95; }.safety-hero p, .safety-section-title h2 { max-width: 100%; overflow-wrap: anywhere; }.safety-card { max-width: 100%; overflow: hidden; padding: 18px; }
 }
+
+/* Myanmar typography uses its native family and real font weights. */
+:is(.app-shell, .room-page, .safety-page)[lang="my"] {
+  --font-app: "Noto Sans Myanmar", sans-serif;
+  font-synthesis: none;
+  word-break: normal;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"]
+  :is(h1, h2, h3, h4, p, button, a, label, span, small, strong, b) {
+  letter-spacing: 0 !important;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"]
+  :is(h1, h2, h3, h4, button, a, label, strong, b) {
+  font-weight: 700 !important;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"] :is(h1, h2, h3, h4) {
+  overflow-wrap: normal;
+  text-transform: none;
+}
+
+.app-shell[lang="my"] .hero h1,
+.app-shell[lang="my"] .view-intro h1 {
+  font-size: clamp(42px, 4.7vw, 70px);
+  line-height: 1.38;
+}
+
+.room-page[lang="my"] .room-hero-band h1 {
+  max-width: 900px;
+  font-size: clamp(36px, 4.5vw, 62px);
+  line-height: 1.38;
+}
+
+.room-page[lang="my"] :is(.room-section-title h2, .room-side-card h2, .trust-report-form h3) {
+  line-height: 1.5;
+}
+
+.safety-page[lang="my"] .safety-hero h1 {
+  max-width: 900px;
+  font-size: clamp(42px, 4.8vw, 68px);
+  line-height: 1.42;
+}
+
+.safety-page[lang="my"] .safety-hero p {
+  max-width: 760px;
+  font-size: 15px;
+  line-height: 1.95;
+}
+
+.safety-page[lang="my"] .safety-section-title h2 {
+  font-size: 28px;
+  line-height: 1.5;
+}
+
+.safety-page[lang="my"] :is(.safety-hero>span, .safety-section-title>span) {
+  line-height: 1.7;
+}
+
+@media (max-width: 430px) {
+  .app-shell[lang="my"] .hero h1,
+  .app-shell[lang="my"] .view-intro h1,
+  .room-page[lang="my"] .room-hero-band h1,
+  .safety-page[lang="my"] .safety-hero h1 {
+    font-size: 34px;
+    line-height: 1.48;
+  }
+}
