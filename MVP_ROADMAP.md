@@ -149,13 +149,13 @@ Primary home-screen action: **Find a match near you.**
 ### 8. Trust And Safety
 
 - `[~]` Phone/email verification
-- `[ ]` Report users
-- `[ ]` Block users
-- `[ ]` Attendance confirmation
-- `[ ]` No-show tracking
-- `[ ]` Post-match sportsmanship rating
-- `[ ]` Organizer reliability score
-- `[ ]` Admin moderation tools
+- `[x]` Report users privately from confirmed Match Room rosters
+- `[x]` Block and unblock users, enforced on new team, match, rating, and challenge interactions
+- `[x]` Player self-confirmation and captain attendance confirmation after a match
+- `[x]` No-show and excused tracking with required captain finalization
+- `[x]` Post-match sportsmanship rating between eligible participants
+- `[x]` Organizer reliability score based on completed versus cancelled matches
+- `[x]` Admin-only report queue, resolution, dismissal, suspension, and append-only audit history
 
 ### 9. Post-Match Experience
 
@@ -219,8 +219,8 @@ Primary home-screen action: **Find a match near you.**
 
 ## Next Slice
 
-Build the first **Trust and Safety** slice:
+Build the first **Post-Match Experience** slice:
 
-- `[ ]` Add report-user and block-user flows
-- `[ ]` Enforce blocks across team and match interactions
-- `[ ]` Add attendance confirmation and no-show tracking
+- `[ ]` Record and confirm the final score
+- `[ ]` Add match history for players and teams
+- `[ ]` Add optional MVP/player-of-the-match selection

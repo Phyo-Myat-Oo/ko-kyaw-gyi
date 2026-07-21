@@ -80,6 +80,34 @@ type LogisticsForm = {
   notes: string;
 };
 
+type TrustPlayer = {
+  userId: string;
+  name: string;
+  photoUrl: string | null;
+  attendanceStatus: "pending" | "attended" | "no_show" | "excused";
+  selfConfirmed: boolean;
+  blockedByMe: boolean;
+  myRating: number | null;
+  sportsmanship: number | null;
+  ratingCount: number;
+  isMe: boolean;
+};
+
+type MatchTrustState = {
+  matchId: string;
+  ended: boolean;
+  isManager: boolean;
+  isParticipant: boolean;
+  attendanceFinalizedAt: string | null;
+  players: TrustPlayer[];
+};
+
+type ReportForm = {
+  player: TrustPlayer;
+  category: "harassment" | "unsafe_behavior" | "no_show" | "cheating" | "spam" | "other";
+  details: string;
+};
+
 const emptyLogisticsForm: LogisticsForm = {
   venue: "",
   region: "",
@@ -155,6 +183,10 @@ export default function MatchRoomPage() {
   const [logisticsFeedback, setLogisticsFeedback] = useState("");
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [matchCancelled, setMatchCancelled] = useState(false);
+  const [trustState, setTrustState] = useState<MatchTrustState | null>(null);
+  const [trustLoading, setTrustLoading] = useState(false);
+  const [trustFeedback, setTrustFeedback] = useState("");
+  const [reportForm, setReportForm] = useState<ReportForm | null>(null);
 
   const copy = (english: string, myanmar: string) => language === "MM" ? myanmar : english;
   const logisticsRegions = useMemo(() => Array.from(new Set(locations.map((location) => location.region))), [locations]);
@@ -207,6 +239,21 @@ export default function MatchRoomPage() {
     setIsHostTeamMember(data === true);
   }, [matchId, supabase]);
 
+  const loadTrustState = useCallback(async (currentUser: User | null) => {
+    if (!currentUser || !matchId) {
+      setTrustState(null);
+      return;
+    }
+    setTrustLoading(true);
+    const { data, error: trustError } = await supabase.rpc("rpc_get_match_trust_state", { p_match_id: matchId });
+    setTrustLoading(false);
+    if (trustError || !data) {
+      setTrustState(null);
+      return;
+    }
+    setTrustState(data as MatchTrustState);
+  }, [matchId, supabase]);
+
   useEffect(() => {
     let active = true;
     supabase.auth.getUser().then(({ data }) => {
@@ -214,12 +261,14 @@ export default function MatchRoomPage() {
       setUser(data.user);
       loadManagedTeams(data.user);
       loadHostTeamMembership(data.user);
+      loadTrustState(data.user);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       setUser(session?.user ?? null);
       loadManagedTeams(session?.user ?? null);
       loadHostTeamMembership(session?.user ?? null);
+      loadTrustState(session?.user ?? null);
       loadRoom();
     });
     const initialLoad = window.setTimeout(() => {
@@ -230,7 +279,7 @@ export default function MatchRoomPage() {
       window.clearTimeout(initialLoad);
       listener.subscription.unsubscribe();
     };
-  }, [loadHostTeamMembership, loadManagedTeams, loadRoom, supabase]);
+  }, [loadHostTeamMembership, loadManagedTeams, loadRoom, loadTrustState, supabase]);
 
   useEffect(() => {
     const initialUpdate = window.setTimeout(() => setNow(Date.now()), 0);
@@ -405,6 +454,107 @@ export default function MatchRoomPage() {
     window.dispatchEvent(new Event("ko-kyaw-gyi-matches-changed"));
   }
 
+  async function confirmMyAttendance() {
+    setActionBusy("attendance-self");
+    setTrustFeedback("");
+    const { error: attendanceError } = await supabase.rpc("rpc_confirm_my_attendance", { p_match_id: matchId });
+    setActionBusy("");
+    if (attendanceError) {
+      setTrustFeedback(copy("Your attendance could not be confirmed.", "သင့်တက်ရောက်မှုကို အတည်မပြုနိုင်ပါ။"));
+      return;
+    }
+    setTrustFeedback(copy("Attendance confirmed.", "တက်ရောက်မှု အတည်ပြုပြီးပါပြီ။"));
+    await loadTrustState(user);
+  }
+
+  async function setPlayerAttendance(player: TrustPlayer, status: "attended" | "no_show" | "excused") {
+    setActionBusy(`attendance-${player.userId}`);
+    setTrustFeedback("");
+    const { error: attendanceError } = await supabase.rpc("rpc_set_match_attendance", {
+      p_match_id: matchId,
+      p_user_id: player.userId,
+      p_status: status,
+    });
+    setActionBusy("");
+    if (attendanceError) {
+      setTrustFeedback(copy("That attendance status could not be saved.", "တက်ရောက်မှုအခြေအနေကို မသိမ်းနိုင်ပါ။"));
+      return;
+    }
+    await loadTrustState(user);
+  }
+
+  async function finalizeAttendance() {
+    setActionBusy("attendance-finalize");
+    setTrustFeedback("");
+    const { error: finalError } = await supabase.rpc("rpc_finalize_match_attendance", { p_match_id: matchId });
+    setActionBusy("");
+    if (finalError) {
+      setTrustFeedback(finalError.message.includes("attendance_incomplete")
+        ? copy("Choose attended, no-show, or excused for every player first.", "ကစားသမားတိုင်းအတွက် တက်ရောက်၊ မလာ၊ သို့မဟုတ် ခွင့်ပြု ကို ဦးစွာရွေးပါ။")
+        : copy("Attendance could not be finalized.", "တက်ရောက်မှုစာရင်းကို အပြီးသတ်မရပါ။"));
+      return;
+    }
+    setTrustFeedback(copy("Attendance finalized. This match now counts toward reliability.", "တက်ရောက်မှုစာရင်း အပြီးသတ်ပါပြီ။ ယုံကြည်ရမှုအမှတ်တွင် ထည့်တွက်ပါမည်။"));
+    window.dispatchEvent(new Event("ko-kyaw-gyi-matches-changed"));
+    await Promise.all([loadTrustState(user), loadRoom()]);
+  }
+
+  async function ratePlayer(player: TrustPlayer, score: number) {
+    setActionBusy(`rating-${player.userId}`);
+    setTrustFeedback("");
+    const { error: ratingError } = await supabase.rpc("rpc_rate_sportsmanship", {
+      p_match_id: matchId,
+      p_user_id: player.userId,
+      p_score: score,
+      p_note: null,
+    });
+    setActionBusy("");
+    if (ratingError) {
+      setTrustFeedback(copy("That rating could not be saved.", "အကဲဖြတ်ချက်ကို မသိမ်းနိုင်ပါ။"));
+      return;
+    }
+    setTrustFeedback(copy(`Rated ${player.name} ${score}/5.`, `${player.name} ကို ${score}/5 အကဲဖြတ်ပြီးပါပြီ။`));
+    await loadTrustState(user);
+  }
+
+  async function toggleBlock(player: TrustPlayer) {
+    setActionBusy(`block-${player.userId}`);
+    setTrustFeedback("");
+    const { error: blockError } = await supabase.rpc("rpc_set_user_block", {
+      p_user_id: player.userId,
+      p_blocked: !player.blockedByMe,
+    });
+    setActionBusy("");
+    if (blockError) {
+      setTrustFeedback(copy("That block setting could not be changed.", "ပိတ်ဆို့မှုကို မပြောင်းနိုင်ပါ။"));
+      return;
+    }
+    setTrustFeedback(player.blockedByMe
+      ? copy(`${player.name} is unblocked.`, `${player.name} ကို ပိတ်ဆို့မှုဖြုတ်ပြီးပါပြီ။`)
+      : copy(`${player.name} is blocked from new team and match interactions with you.`, `${player.name} နှင့် အသင်း/ပွဲ ဆက်သွယ်မှုအသစ်များကို ပိတ်ဆို့ပြီးပါပြီ။`));
+    await loadTrustState(user);
+  }
+
+  async function submitReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reportForm) return;
+    setActionBusy(`report-${reportForm.player.userId}`);
+    setTrustFeedback("");
+    const { error: reportError } = await supabase.rpc("rpc_report_user", {
+      p_user_id: reportForm.player.userId,
+      p_category: reportForm.category,
+      p_details: reportForm.details.trim(),
+      p_match_id: matchId,
+    });
+    setActionBusy("");
+    if (reportError) {
+      setTrustFeedback(copy("The report could not be submitted. Add at least 10 characters of detail.", "တိုင်ကြားချက် မပို့နိုင်ပါ။ အသေးစိတ် အနည်းဆုံး စာလုံး ၁၀ လုံး ရေးပါ။"));
+      return;
+    }
+    setTrustFeedback(copy("Report submitted privately to moderators.", "တိုင်ကြားချက်ကို စီမံသူများထံ လျှို့ဝှက်ပို့ပြီးပါပြီ။"));
+    setReportForm(null);
+  }
+
   const match = room?.match;
   const myRequest = room?.requests.find((request) => request.isMine) ?? null;
   const captainRequests = room?.requests.filter((request) => request.status === "pending" || request.status === "waitlisted") ?? [];
@@ -487,6 +637,71 @@ export default function MatchRoomPage() {
               {match.openTeamSlots > 0 && <div className="room-page-open"><span>+{match.openTeamSlots}</span><b>{copy("Team spots", "အသင်းနေရာ")}</b><small>{copy("OPEN", "ဖွင့်ထားသည်")}</small></div>}
             </div>
           </section>
+
+          {user && <section className="room-page-section trust-match-panel">
+            <div className="room-section-title">
+              <span>{copy("TRUST & SAFETY", "ယုံကြည်မှုနှင့် လုံခြုံရေး")}</span>
+              <h2>{copy("Fair play check", "မျှတစွာကစားမှု စစ်ဆေးချက်")}</h2>
+            </div>
+
+            {trustLoading && <p className="room-muted">{copy("Loading the match safety tools…", "ပွဲလုံခြုံရေးကိရိယာများ ဖွင့်နေသည်…")}</p>}
+
+            {!trustLoading && !trustState && <div className="trust-locked-state">
+              <p>{copy("Attendance and player safety tools are visible only to confirmed players and team managers.", "တက်ရောက်မှုနှင့် ကစားသမားလုံခြုံရေးကိရိယာများကို အတည်ပြုကစားသမားများနှင့် အသင်းစီမံသူများသာ မြင်နိုင်ပါသည်။")}</p>
+              <Link href="/safety">{copy("OPEN MY SAFETY CENTER", "ကျွန်ုပ်၏ လုံခြုံရေးစင်တာ ဖွင့်မည်")}</Link>
+            </div>}
+
+            {trustState && <>
+              <div className="trust-match-summary">
+                <div><b>{trustState.players.length}</b><span>{copy("ELIGIBLE PLAYERS", "စာရင်းဝင် ကစားသမား")}</span></div>
+                <div><b>{trustState.players.filter((player) => player.attendanceStatus === "attended").length}</b><span>{copy("ATTENDED", "တက်ရောက်")}</span></div>
+                <div><b>{trustState.players.filter((player) => player.attendanceStatus === "no_show").length}</b><span>{copy("NO-SHOWS", "မလာသူ")}</span></div>
+                <div><b>{trustState.attendanceFinalizedAt ? copy("FINAL", "အပြီး") : trustState.ended ? copy("OPEN", "ဖွင့်ထား") : copy("LOCKED", "ပိတ်ထား")}</b><span>{copy("ATTENDANCE", "တက်ရောက်မှု")}</span></div>
+              </div>
+
+              {!trustState.ended && <p className="trust-panel-note">{copy("Attendance and ratings unlock after the scheduled match ends. Reporting and blocking are available now.", "သတ်မှတ်ထားသောပွဲပြီးနောက် တက်ရောက်မှုနှင့် အကဲဖြတ်မှု ဖွင့်ပါမည်။ တိုင်ကြားခြင်းနှင့် ပိတ်ဆို့ခြင်းကို ယခုအသုံးပြုနိုင်ပါသည်။")}</p>}
+
+              {trustState.ended && trustState.isParticipant && !trustState.attendanceFinalizedAt && trustState.players.some((player) => player.isMe && !player.selfConfirmed) && <button className="trust-self-confirm" disabled={actionBusy === "attendance-self"} onClick={confirmMyAttendance}>{actionBusy === "attendance-self" ? copy("CONFIRMING…", "အတည်ပြုနေသည်…") : copy("✓ CONFIRM I ATTENDED", "✓ ကျွန်ုပ် တက်ရောက်ခဲ့သည်")}</button>}
+
+              <div className="trust-player-list">
+                {trustState.players.map((player) => <article className={player.isMe ? "is-me" : ""} key={player.userId}>
+                  <div className="trust-player-identity">
+                    <span>{player.photoUrl ? <img src={player.photoUrl} alt="" /> : player.name.slice(0, 2).toUpperCase()}</span>
+                    <div><b>{player.name}{player.isMe ? copy(" · YOU", " · သင်") : ""}</b><small>{player.sportsmanship ? `${copy("Sportsmanship", "အားကစားစိတ်ဓာတ်")} ${player.sportsmanship}/5 · ${player.ratingCount}` : copy("No sportsmanship rating yet", "အားကစားစိတ်ဓာတ် အကဲဖြတ်ချက် မရှိသေးပါ")}</small></div>
+                  </div>
+
+                  <div className={`trust-attendance-state ${player.attendanceStatus}`}>
+                    {player.attendanceStatus === "attended" ? copy("ATTENDED", "တက်ရောက်") : player.attendanceStatus === "no_show" ? copy("NO-SHOW", "မလာ") : player.attendanceStatus === "excused" ? copy("EXCUSED", "ခွင့်ပြု") : copy("PENDING", "စောင့်ဆိုင်း")}
+                  </div>
+
+                  {trustState.ended && trustState.isManager && !trustState.attendanceFinalizedAt && <div className="trust-attendance-actions" aria-label={copy(`Attendance for ${player.name}`, `${player.name} ၏ တက်ရောက်မှု`)}>
+                    <button className={player.attendanceStatus === "attended" ? "active" : ""} disabled={actionBusy === `attendance-${player.userId}`} onClick={() => setPlayerAttendance(player, "attended")}>✓</button>
+                    <button className={player.attendanceStatus === "no_show" ? "active danger" : "danger"} disabled={actionBusy === `attendance-${player.userId}`} onClick={() => setPlayerAttendance(player, "no_show")}>×</button>
+                    <button className={player.attendanceStatus === "excused" ? "active" : ""} disabled={actionBusy === `attendance-${player.userId}`} onClick={() => setPlayerAttendance(player, "excused")}>{copy("E", "ခ")}</button>
+                  </div>}
+
+                  {!player.isMe && <div className="trust-player-actions">
+                    {trustState.ended && trustState.isParticipant && !player.blockedByMe && <div className="trust-rating" aria-label={copy(`Rate ${player.name}`, `${player.name} ကို အကဲဖြတ်မည်`)}>{[1, 2, 3, 4, 5].map((score) => <button className={player.myRating === score ? "active" : ""} disabled={actionBusy === `rating-${player.userId}`} key={score} onClick={() => ratePlayer(player, score)}>{score}</button>)}</div>}
+                    <button disabled={actionBusy === `block-${player.userId}`} onClick={() => toggleBlock(player)}>{player.blockedByMe ? copy("UNBLOCK", "ပိတ်ဆို့မှုဖြုတ်") : copy("BLOCK", "ပိတ်ဆို့")}</button>
+                    <button className="danger" onClick={() => setReportForm({ player, category: "unsafe_behavior", details: "" })}>{copy("REPORT", "တိုင်ကြား")}</button>
+                  </div>}
+                </article>)}
+              </div>
+
+              {trustState.ended && trustState.isManager && !trustState.attendanceFinalizedAt && <button className="trust-finalize" disabled={actionBusy === "attendance-finalize"} onClick={finalizeAttendance}>{actionBusy === "attendance-finalize" ? copy("FINALIZING…", "အပြီးသတ်နေသည်…") : copy("FINALIZE ATTENDANCE →", "တက်ရောက်မှုစာရင်း အပြီးသတ်မည် →")}</button>}
+
+              {reportForm && <form className="trust-report-form" onSubmit={submitReport}>
+                <div><span>{copy("PRIVATE REPORT", "လျှို့ဝှက်တိုင်ကြားချက်")}</span><h3>{reportForm.player.name}</h3></div>
+                <label>{copy("REASON", "အကြောင်းရင်း")}<select value={reportForm.category} onChange={(event) => setReportForm((current) => current ? { ...current, category: event.target.value as ReportForm["category"] } : current)}><option value="harassment">{copy("Harassment", "နှောင့်ယှက်မှု")}</option><option value="unsafe_behavior">{copy("Unsafe behavior", "အန္တရာယ်ရှိ အပြုအမူ")}</option><option value="no_show">{copy("No-show", "ပွဲမလာခြင်း")}</option><option value="cheating">{copy("Cheating", "မသမာမှု")}</option><option value="spam">{copy("Spam", "အနှောင့်အယှက်စာ")}</option><option value="other">{copy("Other", "အခြား")}</option></select></label>
+                <label>{copy("WHAT HAPPENED?", "ဘာဖြစ်ခဲ့သလဲ?")}<textarea minLength={10} maxLength={1000} required value={reportForm.details} onChange={(event) => setReportForm((current) => current ? { ...current, details: event.target.value } : current)} placeholder={copy("Give moderators enough detail to review fairly…", "မျှတစွာစစ်ဆေးနိုင်ရန် အသေးစိတ်ရေးပါ…")} /></label>
+                <p>{copy("Only moderators can read this report. The reported player will not see your identity.", "ဤတိုင်ကြားချက်ကို စီမံသူများသာ ဖတ်နိုင်ပြီး တိုင်ကြားခံရသူက သင့်အမည်ကို မမြင်ရပါ။")}</p>
+                <div><button type="button" onClick={() => setReportForm(null)}>{copy("CANCEL", "မလုပ်တော့")}</button><button type="submit" disabled={actionBusy === `report-${reportForm.player.userId}`}>{copy("SUBMIT REPORT", "တိုင်ကြားချက်ပို့မည်")}</button></div>
+              </form>}
+
+              {trustFeedback && <p className="room-success" role="status">{trustFeedback}</p>}
+              <Link className="trust-center-link" href="/safety">{copy("VIEW MY SAFETY & RELIABILITY CENTER →", "ကျွန်ုပ်၏ လုံခြုံရေးနှင့် ယုံကြည်ရမှုစင်တာ ကြည့်မည် →")}</Link>
+            </>}
+          </section>}
 
           <section className="room-page-section">
             <div className="room-section-title"><span>{copy("ANNOUNCEMENTS", "ကြေညာချက်များ")}</span><h2>{copy("Match updates", "ပွဲအပ်ဒိတ်များ")}</h2></div>

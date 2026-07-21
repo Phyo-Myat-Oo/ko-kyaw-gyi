@@ -3288,6 +3288,7 @@ export default function Home() {
               <p>{user?.email}</p>
             </div>
             <div className="profile-hero-actions">
+              <button onClick={() => router.push("/safety")}>{copy("TRUST & SAFETY", "ယုံကြည်မှုနှင့် လုံခြုံရေး")}</button>
               <button onClick={() => setProfileOpen(true)}>{copy("EDIT PROFILE", "ကိုယ်ရေးအချက်အလက် ပြင်မည်")}</button>
               <button onClick={signOut}>{copy("SIGN OUT", "အကောင့်ထွက်မည်")}</button>
             </div>
