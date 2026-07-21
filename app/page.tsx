@@ -21,6 +21,8 @@ type Venue = {
 type Match = {
   id: string;
   homeTeamId?: string | null;
+  awayTeamId?: string | null;
+  visibility: "public" | "teams";
   venueId: string;
   venue: string;
   area: string;
@@ -76,7 +78,12 @@ type NotificationKind =
   | "venue_changed"
   | "schedule_changed"
   | "match_cancelled"
-  | "announcement";
+  | "announcement"
+  | "team_challenge_received"
+  | "team_challenge_changed"
+  | "team_challenge_accepted"
+  | "team_challenge_rejected"
+  | "team_challenge_withdrawn";
 
 type InAppNotification = {
   id: string;
@@ -214,6 +221,66 @@ type MatchForm = {
   notes: string;
 };
 
+type TeamChallengeStatus = "pending" | "changes_requested" | "accepted" | "rejected" | "withdrawn" | "expired";
+type TeamChallengeCostUnit = "per_player" | "per_team" | "free";
+
+type TeamChallengeEvent = {
+  id: string;
+  kind: "sent" | "changed" | "accepted" | "rejected" | "withdrawn" | "expired";
+  version: number;
+  actorTeamId: string | null;
+  proposal: Record<string, unknown>;
+  createdAt: string;
+};
+
+type TeamChallenge = {
+  id: string;
+  challengerTeamId: string;
+  challengerTeamName: string;
+  challengerLogoPath: string | null;
+  challengedTeamId: string;
+  challengedTeamName: string;
+  challengedLogoPath: string | null;
+  lastProposedByTeamId: string;
+  status: TeamChallengeStatus;
+  version: number;
+  locationId: string;
+  region: string;
+  district: string;
+  township: string;
+  venue: string;
+  startsAt: string;
+  format: "5v5" | "6v6" | "7v7";
+  durationMinutes: number;
+  costAmount: number;
+  costUnit: TeamChallengeCostUnit;
+  message: string | null;
+  rules: string | null;
+  acceptedMatchId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  managedChallenger: boolean;
+  managedChallenged: boolean;
+  history: TeamChallengeEvent[];
+};
+
+type TeamChallengeForm = {
+  sendingTeamId: string;
+  locationId: string;
+  region: string;
+  district: string;
+  township: string;
+  venue: string;
+  date: string;
+  time: string;
+  format: "5v5" | "6v6" | "7v7";
+  durationMinutes: number;
+  costAmount: number;
+  costUnit: TeamChallengeCostUnit;
+  message: string;
+  rules: string;
+};
+
 const defaultProfileForm: ProfileForm = {
   display_name: "",
   photo_url: "",
@@ -260,6 +327,25 @@ function createEmptyMatchForm(): MatchForm {
     duration_minutes: 90,
     court_type: "indoor",
     notes: "",
+  };
+}
+
+function createEmptyChallengeForm(): TeamChallengeForm {
+  return {
+    sendingTeamId: "",
+    locationId: "",
+    region: "Yangon",
+    district: "Yangon (East)",
+    township: "Thingangyun",
+    venue: "",
+    date: new Date().toISOString().slice(0, 10),
+    time: "19:00",
+    format: "5v5",
+    durationMinutes: 90,
+    costAmount: 0,
+    costUnit: "per_team",
+    message: "",
+    rules: "",
   };
 }
 
@@ -556,6 +642,7 @@ const starterMatches: Match[] = [
     openTeamSlots: 0,
     costAmount: 8000,
     costUnit: "per_player",
+    visibility: "public",
     accent: "lime",
   },
   {
@@ -578,6 +665,7 @@ const starterMatches: Match[] = [
     openTeamSlots: 1,
     costAmount: 35000,
     costUnit: "per_team",
+    visibility: "public",
     accent: "orange",
   },
   {
@@ -600,6 +688,7 @@ const starterMatches: Match[] = [
     openTeamSlots: 0,
     costAmount: 7000,
     costUnit: "per_player",
+    visibility: "public",
     accent: "blue",
   },
 ];
@@ -640,6 +729,20 @@ function matchesDateFilter(startsAt: string, filter: DateFilter) {
   if (filter === "this_week") return target.getTime() >= today.getTime() && target.getTime() < today.getTime() + 7 * 24 * 60 * 60 * 1000;
   const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Yangon", weekday: "short" }).format(target);
   return weekday === "Sat" || weekday === "Sun";
+}
+
+function toYangonChallengeDateTime(value: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Yangon",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+  return { date: `${part("year")}-${part("month")}-${part("day")}`, time: `${part("hour")}:${part("minute")}` };
 }
 
 function isDatabaseUuid(value: string) {
@@ -730,6 +833,15 @@ export default function Home() {
   const [teamSearchLoading, setTeamSearchLoading] = useState(false);
   const [teamSearchPerformed, setTeamSearchPerformed] = useState(false);
   const [teamSearchError, setTeamSearchError] = useState("");
+  const [teamChallenges, setTeamChallenges] = useState<TeamChallenge[]>([]);
+  const [teamChallengesLoading, setTeamChallengesLoading] = useState(false);
+  const [teamChallengeHubView, setTeamChallengeHubView] = useState<"received" | "sent">("received");
+  const [teamChallengeModalOpen, setTeamChallengeModalOpen] = useState(false);
+  const [teamChallengeTarget, setTeamChallengeTarget] = useState<Pick<Team, "id" | "name" | "logo_path" | "location_id"> | null>(null);
+  const [editingTeamChallenge, setEditingTeamChallenge] = useState<TeamChallenge | null>(null);
+  const [teamChallengeForm, setTeamChallengeForm] = useState<TeamChallengeForm>(createEmptyChallengeForm);
+  const [teamChallengeBusy, setTeamChallengeBusy] = useState(false);
+  const [teamChallengeError, setTeamChallengeError] = useState("");
   const t = (value: string) => (language === "MM" ? myanmarCopy[value] ?? value : value);
   const copy = (english: string, myanmar: string) => (language === "MM" ? myanmar : english);
   const unreadNotificationCount = notifications.filter((notification) => !notification.readAt).length;
@@ -862,6 +974,34 @@ export default function Home() {
     });
   }
 
+  function normaliseTeamChallenges(value: unknown): TeamChallenge[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is TeamChallenge => Boolean(
+      item && typeof item === "object"
+      && typeof (item as TeamChallenge).id === "string"
+      && typeof (item as TeamChallenge).challengerTeamId === "string"
+      && typeof (item as TeamChallenge).challengedTeamId === "string",
+    ));
+  }
+
+  async function loadTeamChallenges(currentUser: User | null) {
+    if (!currentUser) {
+      setTeamChallenges([]);
+      setTeamChallengesLoading(false);
+      return;
+    }
+
+    setTeamChallengesLoading(true);
+    const { data, error } = await supabase.rpc("rpc_get_my_team_challenges", { p_limit: 100 });
+    setTeamChallengesLoading(false);
+    if (error) {
+      setTeamChallengeError(error.message);
+      return;
+    }
+    setTeamChallenges(normaliseTeamChallenges(data));
+    setTeamChallengeError("");
+  }
+
   async function loadNotifications(currentUser: User | null, syncReminders = true) {
     if (!currentUser) {
       setNotifications([]);
@@ -933,6 +1073,16 @@ export default function Home() {
     if (!notification.readAt) await markNotificationsRead([notification.id]);
     setNotificationsOpen(false);
     if (notification.matchId) router.push(`/matches/${notification.matchId}`);
+    else if (notification.payload.scope === "challenge") {
+      const challengedTeamId = typeof notification.payload.challengedTeamId === "string" ? notification.payload.challengedTeamId : "";
+      setTeamChallengeHubView(managedTeamIds.has(challengedTeamId) ? "received" : "sent");
+      setActiveTab("teams");
+      await loadTeamChallenges(user);
+      window.requestAnimationFrame(() => {
+        const challengeId = typeof notification.payload.challengeId === "string" ? notification.payload.challengeId : "";
+        document.getElementById(`team-challenge-${challengeId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    }
     else if (notification.payload.scope === "team") {
       setActiveTab("teams");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -963,6 +1113,8 @@ export default function Home() {
     const requestType = notificationPayloadText(notification, "requestType", "player");
     const isTeam = requestType === "team";
     const isTeamMembership = notificationPayloadText(notification, "scope", "match") === "team";
+    const challengerTeamName = notificationPayloadText(notification, "challengerTeamName", copy("A team", "အသင်းတစ်သင်း"));
+    const challengedTeamName = notificationPayloadText(notification, "challengedTeamName", copy("your team", "သင့်အသင်း"));
 
     switch (notification.kind) {
       case "join_request":
@@ -1055,6 +1207,41 @@ export default function Home() {
           title: copy(`${matchTitle} was cancelled`, `${matchTitle} ပွဲကို ပယ်ဖျက်လိုက်ပါပြီ`),
           body: copy("Please check Find Matches for another game.", "အခြားပွဲတစ်ပွဲအတွက် ပွဲရှာရန်စာမျက်နှာကို ကြည့်ပါ။"),
         };
+      case "team_challenge_received":
+        return {
+          icon: "⚔",
+          label: copy("TEAM CHALLENGE", "အသင်းစိန်ခေါ်မှု"),
+          title: copy(`${challengerTeamName} challenged ${challengedTeamName}`, `${challengerTeamName} က ${challengedTeamName} ကို စိန်ခေါ်လိုက်သည်`),
+          body: `${formatNotificationDate(notification.payload.startsAt)} · ${notificationPayloadText(notification, "venue", copy("Venue proposed", "ကွင်းအဆိုပြုထားသည်"))}`,
+        };
+      case "team_challenge_changed":
+        return {
+          icon: "↻",
+          label: copy("CHALLENGE UPDATED", "စိန်ခေါ်မှု ပြင်ဆင်ပြီး"),
+          title: copy(`${challengerTeamName} vs ${challengedTeamName} was revised`, `${challengerTeamName} နှင့် ${challengedTeamName} စိန်ခေါ်မှုကို ပြင်ဆင်ထားသည်`),
+          body: copy("Review the latest proposal before responding.", "တုံ့ပြန်မီ နောက်ဆုံးအဆိုပြုချက်ကို စစ်ဆေးပါ။"),
+        };
+      case "team_challenge_accepted":
+        return {
+          icon: "✓",
+          label: copy("CHALLENGE ACCEPTED", "စိန်ခေါ်မှု လက်ခံပြီး"),
+          title: copy(`${challengerTeamName} vs ${challengedTeamName} is confirmed`, `${challengerTeamName} နှင့် ${challengedTeamName} ပွဲ အတည်ပြုပြီး`),
+          body: copy("The Match Room is ready for both teams.", "အသင်းနှစ်သင်းအတွက် ပွဲခန်း အဆင်သင့်ဖြစ်ပါပြီ။"),
+        };
+      case "team_challenge_rejected":
+        return {
+          icon: "×",
+          label: copy("CHALLENGE DECLINED", "စိန်ခေါ်မှု ငြင်းပယ်ပြီး"),
+          title: copy(`${challengerTeamName} vs ${challengedTeamName} was declined`, `${challengerTeamName} နှင့် ${challengedTeamName} စိန်ခေါ်မှုကို ငြင်းပယ်လိုက်သည်`),
+          body: copy("You can create a new proposal later.", "နောက်မှ အဆိုပြုချက်အသစ် ထပ်ပို့နိုင်သည်။"),
+        };
+      case "team_challenge_withdrawn":
+        return {
+          icon: "−",
+          label: copy("CHALLENGE WITHDRAWN", "စိန်ခေါ်မှု ပြန်ရုပ်သိမ်းပြီး"),
+          title: copy(`${challengerTeamName} vs ${challengedTeamName} was withdrawn`, `${challengerTeamName} နှင့် ${challengedTeamName} စိန်ခေါ်မှုကို ပြန်ရုပ်သိမ်းလိုက်သည်`),
+          body: copy("This negotiation is now closed.", "ဤညှိနှိုင်းမှုကို ပိတ်လိုက်ပါပြီ။"),
+        };
       case "announcement":
       default:
         return {
@@ -1100,6 +1287,7 @@ export default function Home() {
       loadSavedMatches(data.user);
       loadTeams(data.user);
       loadIncomingCaptainTransfers(data.user);
+      loadTeamChallenges(data.user);
       loadNotifications(data.user);
     });
 
@@ -1111,13 +1299,14 @@ export default function Home() {
       loadSavedMatches(nextUser);
       loadTeams(nextUser);
       loadIncomingCaptainTransfers(nextUser);
+      loadTeamChallenges(nextUser);
       loadNotifications(nextUser);
     });
 
     async function loadMatches() {
       const { data, error } = await supabase
         .from("matches")
-        .select("id,home_team_id,status,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name),match_location:locations!matches_location_id_fkey(latitude,longitude)")
+        .select("id,home_team_id,away_team_id,status,visibility,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name),match_location:locations!matches_location_id_fkey(latitude,longitude)")
         .in("status", ["open", "scheduled"])
         .gte("starts_at", new Date().toISOString())
         .order("starts_at", { ascending: true })
@@ -1179,6 +1368,8 @@ export default function Home() {
         return {
           id: String(row.id),
           homeTeamId: typeof row.home_team_id === "string" ? row.home_team_id : null,
+          awayTeamId: typeof row.away_team_id === "string" ? row.away_team_id : null,
+          visibility: row.visibility === "teams" ? "teams" : "public",
           venueId,
           venue: String(row.venue),
           area: normalizedArea,
@@ -1250,6 +1441,7 @@ export default function Home() {
     () => {
       const query = matchSearch.trim().toLocaleLowerCase();
       return matches.filter((match) => {
+        if (match.visibility !== "public") return false;
         const matchesSearch = !query || [match.area, match.venue, match.title, match.organizer]
           .some((value) => value.toLocaleLowerCase().includes(query));
         const matchesLevel = level === "All levels" || matchLevelForFilter(match.level) === level;
@@ -1303,6 +1495,26 @@ export default function Home() {
   const managedTeams = useMemo(
     () => teams.filter((team) => teamMemberships[team.id] === "captain" || teamMemberships[team.id] === "co_captain"),
     [teams, teamMemberships],
+  );
+  const managedTeamIds = useMemo(() => new Set(managedTeams.map((team) => team.id)), [managedTeams]);
+  const myMatches = useMemo(
+    () => matches.filter((match) => Boolean(
+      (match.homeTeamId && teamMemberships[match.homeTeamId])
+      || (match.awayTeamId && teamMemberships[match.awayTeamId]),
+    )),
+    [matches, teamMemberships],
+  );
+  const visibleTeamChallenges = useMemo(
+    () => teamChallenges.filter((challenge) => teamChallengeHubView === "received" ? challenge.managedChallenged : challenge.managedChallenger),
+    [teamChallengeHubView, teamChallenges],
+  );
+  const challengeDistrictOptions = useMemo(
+    () => Array.from(new Set(locations.filter((location) => location.region === teamChallengeForm.region).map((location) => location.district))),
+    [locations, teamChallengeForm.region],
+  );
+  const challengeTownshipOptions = useMemo(
+    () => locations.filter((location) => location.region === teamChallengeForm.region && location.district === teamChallengeForm.district),
+    [locations, teamChallengeForm.district, teamChallengeForm.region],
   );
   const matchDistrictOptions = useMemo(
     () => Array.from(new Set(locations.filter((location) => location.region === matchForm.region).map((location) => location.district))),
@@ -1631,6 +1843,181 @@ export default function Home() {
 
     window.history.replaceState(null, "", `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function formatTeamChallengeError(message: string) {
+    if (message.includes("active_challenge_exists")) return copy("These teams already have an active challenge.", "ဤအသင်းနှစ်သင်းတွင် လက်ရှိစိန်ခေါ်မှုတစ်ခု ရှိပြီးသားဖြစ်သည်။");
+    if (message.includes("not_allowed_to_counter")) return copy("The other team must respond to the latest proposal.", "နောက်ဆုံးအဆိုပြုချက်ကို အခြားအသင်းက တုံ့ပြန်ရမည်။");
+    if (message.includes("not_allowed_to_resolve")) return copy("Your team cannot take that action on its own proposal.", "မိမိအသင်း၏ အဆိုပြုချက်ကို ဤလုပ်ဆောင်ချက် မလုပ်နိုင်ပါ။");
+    if (message.includes("challenge_expired")) return copy("This challenge has expired because its start time passed.", "စတင်ချိန် ကျော်သွားသောကြောင့် ဤစိန်ခေါ်မှု သက်တမ်းကုန်သွားပါပြီ။");
+    if (message.includes("challenge_not_active")) return copy("This challenge is already closed.", "ဤစိန်ခေါ်မှုကို ပိတ်ပြီးဖြစ်သည်။");
+    if (message.includes("invalid_start_time")) return copy("Choose a start time at least 10 minutes from now.", "အနည်းဆုံး ၁၀ မိနစ်အကြာ စတင်ချိန်ကို ရွေးပါ။");
+    if (message.includes("not_team_manager")) return copy("Only a captain or co-captain can manage challenges.", "အသင်းခေါင်းဆောင် သို့မဟုတ် တွဲဖက်ခေါင်းဆောင်သာ စိန်ခေါ်မှုကို စီမံနိုင်သည်။");
+    return copy("The challenge could not be saved. Please try again.", "စိန်ခေါ်မှုကို မသိမ်းနိုင်ပါ။ ထပ်စမ်းကြည့်ပါ။");
+  }
+
+  function openTeamChallengeModal(team: Team | null, challenge: TeamChallenge | null = null) {
+    if (!user) {
+      openAuth("signin");
+      return;
+    }
+    if (!managedTeams.length) {
+      notify(copy("Create or manage a team before sending a challenge.", "စိန်ခေါ်မှုမပို့မီ အသင်းတစ်သင်းကို ဖန်တီးပါ သို့မဟုတ် စီမံပါ။"));
+      return;
+    }
+    if (!challenge && (!team || managedTeamIds.has(team.id))) {
+      notify(copy("Choose another team to challenge.", "စိန်ခေါ်ရန် အခြားအသင်းကို ရွေးပါ။"));
+      return;
+    }
+
+    if (challenge) {
+      const respondingTeamId = challenge.lastProposedByTeamId === challenge.challengerTeamId
+        ? challenge.challengedTeamId
+        : challenge.challengerTeamId;
+      const sendingTeam = managedTeams.find((item) => item.id === respondingTeamId);
+      if (!sendingTeam) {
+        setTeamChallengeError(copy("The other team must respond to this proposal.", "ဤအဆိုပြုချက်ကို အခြားအသင်းက တုံ့ပြန်ရမည်။"));
+        return;
+      }
+      const targetIsChallenger = respondingTeamId === challenge.challengedTeamId;
+      const dateTime = toYangonChallengeDateTime(challenge.startsAt);
+      setTeamChallengeTarget({
+        id: targetIsChallenger ? challenge.challengerTeamId : challenge.challengedTeamId,
+        name: targetIsChallenger ? challenge.challengerTeamName : challenge.challengedTeamName,
+        logo_path: targetIsChallenger ? challenge.challengerLogoPath : challenge.challengedLogoPath,
+        location_id: null,
+      });
+      setTeamChallengeForm({
+        sendingTeamId: respondingTeamId,
+        locationId: challenge.locationId,
+        region: challenge.region,
+        district: challenge.district,
+        township: challenge.township,
+        venue: challenge.venue,
+        date: dateTime.date,
+        time: dateTime.time,
+        format: challenge.format,
+        durationMinutes: challenge.durationMinutes,
+        costAmount: challenge.costAmount,
+        costUnit: challenge.costUnit,
+        message: challenge.message ?? "",
+        rules: challenge.rules ?? "",
+      });
+      setEditingTeamChallenge(challenge);
+    } else {
+      const sendingTeam = managedTeams.find((item) => item.id === selectedTeamId) ?? managedTeams[0];
+      if (!team) return;
+      const targetLocation = locations.find((location) => location.id === team.location_id)
+        ?? locations.find((location) => location.id === sendingTeam.location_id)
+        ?? locations[0];
+      const dateTime = toYangonChallengeDateTime(new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString());
+      setTeamChallengeTarget(team);
+      setTeamChallengeForm({
+        ...createEmptyChallengeForm(),
+        sendingTeamId: sendingTeam.id,
+        locationId: targetLocation?.id ?? "",
+        region: targetLocation?.region ?? "Yangon",
+        district: targetLocation?.district ?? "Yangon (East)",
+        township: targetLocation?.township ?? "Thingangyun",
+        date: dateTime.date,
+        time: dateTime.time,
+      });
+      setEditingTeamChallenge(null);
+    }
+
+    setTeamChallengeError("");
+    setTeamChallengeModalOpen(true);
+  }
+
+  function updateTeamChallengeLocation(change: { region?: string; district?: string; locationId?: string }) {
+    setTeamChallengeForm((current) => {
+      if (change.region) {
+        const nextLocation = locations.find((location) => location.region === change.region);
+        return { ...current, region: change.region, district: nextLocation?.district ?? "", township: nextLocation?.township ?? "", locationId: nextLocation?.id ?? "" };
+      }
+      if (change.district) {
+        const nextLocation = locations.find((location) => location.region === current.region && location.district === change.district);
+        return { ...current, district: change.district, township: nextLocation?.township ?? "", locationId: nextLocation?.id ?? "" };
+      }
+      const nextLocation = locations.find((location) => location.id === change.locationId);
+      return { ...current, locationId: change.locationId ?? "", township: nextLocation?.township ?? current.township };
+    });
+  }
+
+  async function submitTeamChallenge(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || !teamChallengeTarget || !managedTeamIds.has(teamChallengeForm.sendingTeamId)) return;
+    const startsAt = new Date(`${teamChallengeForm.date}T${teamChallengeForm.time}:00+06:30`);
+    if (!teamChallengeForm.locationId || !teamChallengeForm.venue.trim()) {
+      setTeamChallengeError(copy("Choose a township and enter the venue.", "မြို့နယ်ရွေးပြီး ကွင်းအမည်ထည့်ပါ။"));
+      return;
+    }
+    if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now() + 10 * 60 * 1000) {
+      setTeamChallengeError(copy("Choose a start time at least 10 minutes from now.", "အနည်းဆုံး ၁၀ မိနစ်အကြာ စတင်ချိန်ကို ရွေးပါ။"));
+      return;
+    }
+
+    setTeamChallengeBusy(true);
+    setTeamChallengeError("");
+    const proposal = {
+      p_venue: teamChallengeForm.venue.trim(),
+      p_location_id: teamChallengeForm.locationId,
+      p_starts_at: startsAt.toISOString(),
+      p_format: teamChallengeForm.format,
+      p_duration_minutes: teamChallengeForm.durationMinutes,
+      p_cost_amount: teamChallengeForm.costUnit === "free" ? 0 : teamChallengeForm.costAmount,
+      p_cost_unit: teamChallengeForm.costUnit,
+      p_message: teamChallengeForm.message.trim() || null,
+      p_rules: teamChallengeForm.rules.trim() || null,
+    };
+    const { error } = editingTeamChallenge
+      ? await supabase.rpc("rpc_counter_team_challenge", { p_challenge_id: editingTeamChallenge.id, ...proposal })
+      : await supabase.rpc("rpc_create_team_challenge", {
+        p_challenger_team_id: teamChallengeForm.sendingTeamId,
+        p_challenged_team_id: teamChallengeTarget.id,
+        ...proposal,
+      });
+    setTeamChallengeBusy(false);
+
+    if (error) {
+      setTeamChallengeError(formatTeamChallengeError(error.message));
+      return;
+    }
+    setTeamChallengeModalOpen(false);
+    await Promise.all([loadTeamChallenges(user), loadNotifications(user, false)]);
+    notify(editingTeamChallenge ? copy("Updated proposal sent", "ပြင်ဆင်ထားသော အဆိုပြုချက် ပို့ပြီးပါပြီ") : copy("Team challenge sent", "အသင်းစိန်ခေါ်မှု ပို့ပြီးပါပြီ"));
+  }
+
+  async function resolveTeamChallenge(challenge: TeamChallenge, action: "accept" | "reject" | "withdraw") {
+    if (!user || teamChallengeBusy) return;
+    const confirmation = action === "accept"
+      ? copy("Accept this proposal and create the Match Room?", "ဤအဆိုပြုချက်ကို လက်ခံပြီး ပွဲခန်းဖန်တီးမည်လား။")
+      : action === "reject"
+        ? copy("Reject and close this challenge?", "ဤစိန်ခေါ်မှုကို ငြင်းပယ်ပြီး ပိတ်မည်လား။")
+        : copy("Withdraw and close this challenge?", "ဤစိန်ခေါ်မှုကို ပြန်ရုပ်သိမ်းပြီး ပိတ်မည်လား။");
+    if (!window.confirm(confirmation)) return;
+
+    setTeamChallengeBusy(true);
+    setTeamChallengeError("");
+    const { data, error } = await supabase.rpc("rpc_resolve_team_challenge", {
+      p_challenge_id: challenge.id,
+      p_action: action,
+    });
+    setTeamChallengeBusy(false);
+    if (error) {
+      setTeamChallengeError(formatTeamChallengeError(error.message));
+      return;
+    }
+
+    await Promise.all([loadTeamChallenges(user), loadNotifications(user, false)]);
+    const result = data && typeof data === "object" ? data as Record<string, unknown> : {};
+    const matchId = typeof result.matchId === "string" ? result.matchId : null;
+    if (matchId) {
+      window.dispatchEvent(new Event("ko-kyaw-gyi-matches-changed"));
+      router.push(`/matches/${matchId}`);
+      return;
+    }
+    notify(action === "reject" ? copy("Challenge declined", "စိန်ခေါ်မှု ငြင်းပယ်ပြီးပါပြီ") : copy("Challenge withdrawn", "စိန်ခေါ်မှု ပြန်ရုပ်သိမ်းပြီးပါပြီ"));
   }
 
   useEffect(() => {
@@ -2353,6 +2740,7 @@ export default function Home() {
       openTeamSlots: matchForm.open_team_slots,
       costAmount: matchForm.cost_unit === "free" ? 0 : matchForm.cost_amount,
       costUnit: matchForm.cost_unit,
+      visibility: "public",
       accent: "lime",
     };
 
@@ -2398,7 +2786,10 @@ export default function Home() {
   }
 
   function isMyTeamMatch(match: Match) {
-    return Boolean(match.homeTeamId && teamMemberships[match.homeTeamId]);
+    return Boolean(
+      (match.homeTeamId && teamMemberships[match.homeTeamId])
+      || (match.awayTeamId && teamMemberships[match.awayTeamId]),
+    );
   }
 
   function showMatchMap() {
@@ -2691,17 +3082,14 @@ export default function Home() {
       {activeTab === "matches" && (
         <section className="standalone-view dashboard-view">
           <div className="view-intro"><span>{t("YOUR SCHEDULE")}</span><h1>{t("MY MATCHES")}</h1><p>{t("Requests, confirmed games and match-day details in one place.")}</p></div>
-          <div className="status-row"><div><span>{t("REQUESTED")}</span><b>{joined.length}</b></div><div><span>{t("CONFIRMED")}</span><b>2</b></div><div><span>{t("PLAYED")}</span><b>18</b></div><div><span>{t("RELIABILITY")}</span><b>96%</b></div></div>
-          <div className="dashboard-grid">
-            <div className="next-match">
-              <span className="live-badge">{t("NEXT MATCH · CONFIRMED")}</span>
-              <h2>{t("Friday Night Five")}</h2>
-              <p>{t("Today")} · 7:00 PM · {t("Thuwunna Futsal Arena")}</p>
-              <div className="roster"><span>MT</span><span>KA</span><span>ZN</span><span>HP</span><span className="open">+2</span></div>
-              <button onClick={() => matches[0] && focusMatchOnMap(matches[0], true)}>{t("OPEN MATCH ROOM")} →</button>
-            </div>
-            <div className="activity-panel"><span>{t("RECENT ACTIVITY")}</span><ul><li><b>{t("Spot confirmed")}</b><small>{t("Friday Night Five")} · {language === "MM" ? "လွန်ခဲ့သော ၁၂ မိနစ်" : "12 min ago"}</small></li><li><b>{t("Captain sent an update")}</b><small>{t("Bring a dark jersey")} · {language === "MM" ? "လွန်ခဲ့သော ၁ နာရီ" : "1 hr ago"}</small></li><li><b>{t("Fair-play rating received")}</b><small>{t("Weekend Kickabout")} · {language === "MM" ? "လွန်ခဲ့သော ၂ ရက်" : "2 days ago"}</small></li></ul></div>
-          </div>
+          <div className="status-row"><div><span>{t("REQUESTED")}</span><b>{joined.length}</b></div><div><span>{t("CONFIRMED")}</span><b>{myMatches.length}</b></div><div><span>{copy("TEAM CHALLENGES", "အသင်းစိန်ခေါ်မှု")}</span><b>{teamChallenges.filter((challenge) => challenge.status === "accepted").length}</b></div><div><span>{copy("UPCOMING", "လာမည့်ပွဲ")}</span><b>{myMatches.filter((match) => new Date(match.startsAt).getTime() > Date.now()).length}</b></div></div>
+          {myMatches.length === 0 ? <div className="team-empty-state"><b>{copy("No confirmed team matches yet", "အတည်ပြုထားသော အသင်းပွဲ မရှိသေးပါ")}</b><p>{copy("Accepted challenges and matches hosted by your teams will appear here.", "လက်ခံထားသော စိန်ခေါ်ပွဲနှင့် သင့်အသင်းစီစဉ်သောပွဲများကို ဤနေရာတွင် မြင်ရမည်။")}</p><button className="primary-cta compact" onClick={() => navigate("teams")}>{copy("FIND A TEAM TO CHALLENGE", "စိန်ခေါ်ရန် အသင်းရှာမည်")}</button></div> : (
+            <div className="my-match-grid">{myMatches.map((match) => <article className="my-match-card" key={match.id}>
+              <div><span>{match.visibility === "teams" ? copy("DIRECT CHALLENGE · TEAMS ONLY", "တိုက်ရိုက်စိန်ခေါ်ပွဲ · အသင်းများသာ") : copy("YOUR TEAM MATCH", "သင့်အသင်းပွဲ")}</span><h2>{match.title}</h2><p>{match.date} · {match.time} · {match.venue}</p></div>
+              <div className="my-match-meta"><b>{match.format}</b><b>{match.fee}</b></div>
+              <button onClick={() => router.push(`/matches/${match.id}`)}>{copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်မည်")} →</button>
+            </article>)}</div>
+          )}
         </section>
       )}
 
@@ -2730,10 +3118,61 @@ export default function Home() {
               return <article className="team-search-card" key={team.id}>
                 <div className="team-crest small">{team.logo_path ? <img src={getTeamLogoUrl(team.logo_path)} alt={`${team.name} logo`} /> : team.name.slice(0, 2).toUpperCase()}</div>
                 <div><span>{isOwnTeam ? copy("YOUR TEAM", "သင့်အသင်း") : team.looking_for_players ? copy("RECRUITING", "ကစားသမားရှာနေသည်") : copy("ACTIVE TEAM", "ဖွင့်ထားသောအသင်း")}</span><h3>{team.name}</h3><p className="team-search-location">{teamLocation ? [teamLocation.region, teamLocation.district, teamLocation.township].join(" · ") : copy("Location not set", "တည်နေရာမသတ်မှတ်ရသေး")}</p>{team.description && <p className="team-search-description">{team.description}</p>}</div>
-                <button onClick={() => openTeamSearchResult(team)}>{isOwnTeam ? copy("OPEN TEAM", "အသင်းဖွင့်မည်") : copy("VIEW & JOIN", "ကြည့်ပြီး ဝင်ခွင့်တောင်းမည်")}</button>
+                <div className="team-search-actions">
+                  <button onClick={() => openTeamSearchResult(team)}>{isOwnTeam ? copy("OPEN TEAM", "အသင်းဖွင့်မည်") : copy("VIEW TEAM", "အသင်းကြည့်မည်")}</button>
+                  {!isOwnTeam && managedTeams.length > 0 && <button className="challenge-team-button" onClick={() => openTeamChallengeModal(team)}>{copy("CHALLENGE TEAM", "အသင်းကို စိန်ခေါ်မည်")}</button>}
+                </div>
               </article>;
             })}</div> : <div className="team-search-feedback">{copy("No active team matches that search yet.", "ဤရှာဖွေမှုနှင့် ကိုက်ညီသော ဖွင့်ထားသည့်အသင်း မရှိသေးပါ။")}</div>)}
           </section>
+
+          {user && managedTeams.length > 0 && (
+            <section className="team-challenge-hub" aria-labelledby="team-challenge-hub-title">
+              <div className="team-section-heading challenge-hub-heading">
+                <div><span>{copy("DIRECT CHALLENGES", "တိုက်ရိုက်စိန်ခေါ်မှုများ")}</span><h2 id="team-challenge-hub-title">{copy("CHALLENGE HUB", "စိန်ခေါ်မှုစင်တာ")}</h2><p>{copy("Negotiate one clear proposal, then create the Match Room when both teams agree.", "အဆိုပြုချက်ကို အသင်းနှစ်သင်း ညှိနှိုင်းပြီး သဘောတူပါက ပွဲခန်းဖန်တီးပါ။")}</p></div>
+                <b>{teamChallenges.length}</b>
+              </div>
+              <div className="challenge-hub-tabs" role="tablist" aria-label={copy("Challenge direction", "စိန်ခေါ်မှုအမျိုးအစား")}>
+                <button className={teamChallengeHubView === "received" ? "active" : ""} onClick={() => setTeamChallengeHubView("received")} role="tab" aria-selected={teamChallengeHubView === "received"}>{copy("RECEIVED", "လက်ခံရရှိ")}</button>
+                <button className={teamChallengeHubView === "sent" ? "active" : ""} onClick={() => setTeamChallengeHubView("sent")} role="tab" aria-selected={teamChallengeHubView === "sent"}>{copy("SENT", "ပို့ထားသည်")}</button>
+              </div>
+              {teamChallengeError && <div className="auth-error challenge-hub-error" role="alert">{teamChallengeError}</div>}
+              {teamChallengesLoading ? <div className="team-search-feedback">{copy("Loading team challenges…", "အသင်းစိန်ခေါ်မှုများကို ဖွင့်နေသည်…")}</div> : visibleTeamChallenges.length === 0 ? (
+                <div className="challenge-empty-state"><b>{teamChallengeHubView === "received" ? copy("No challenges received yet", "လက်ခံရရှိသော စိန်ခေါ်မှု မရှိသေးပါ") : copy("No challenges sent yet", "ပို့ထားသော စိန်ခေါ်မှု မရှိသေးပါ")}</b><p>{copy("Search for an active team above to start a direct challenge.", "တိုက်ရိုက်စိန်ခေါ်ရန် အပေါ်တွင် ဖွင့်ထားသောအသင်းကို ရှာပါ။")}</p></div>
+              ) : <div className="team-challenge-list">{visibleTeamChallenges.map((challenge) => {
+                const active = challenge.status === "pending" || challenge.status === "changes_requested";
+                const respondingTeamId = challenge.lastProposedByTeamId === challenge.challengerTeamId ? challenge.challengedTeamId : challenge.challengerTeamId;
+                const canRespond = active && managedTeamIds.has(respondingTeamId);
+                const opponentName = teamChallengeHubView === "received" ? challenge.challengerTeamName : challenge.challengedTeamName;
+                const statusLabel = challenge.status === "pending" ? copy("WAITING FOR REPLY", "တုံ့ပြန်မှုစောင့်နေသည်")
+                  : challenge.status === "changes_requested" ? copy("PROPOSAL UPDATED", "အဆိုပြုချက် ပြင်ဆင်ထားသည်")
+                  : challenge.status === "accepted" ? copy("ACCEPTED", "လက်ခံပြီး")
+                  : challenge.status === "rejected" ? copy("DECLINED", "ငြင်းပယ်ပြီး")
+                  : challenge.status === "withdrawn" ? copy("WITHDRAWN", "ပြန်ရုပ်သိမ်းပြီး")
+                  : copy("EXPIRED", "သက်တမ်းကုန်");
+                const costLabel = challenge.costUnit === "free" || challenge.costAmount === 0
+                  ? copy("Free", "အခမဲ့")
+                  : `${new Intl.NumberFormat("en-US").format(challenge.costAmount)} MMK / ${challenge.costUnit === "per_team" ? copy("team", "အသင်း") : copy("player", "ကစားသမား")}`;
+                return <article className={`team-challenge-card ${challenge.status}`} id={`team-challenge-${challenge.id}`} key={challenge.id}>
+                  <header><div><span>{statusLabel} · V{challenge.version}</span><h3>{challenge.challengerTeamName} <i>VS</i> {challenge.challengedTeamName}</h3><p>{copy("Opponent", "ပြိုင်ဘက်")}: {opponentName}</p></div><div className="challenge-status-mark">{challenge.status === "accepted" ? "✓" : active ? "↔" : "·"}</div></header>
+                  <div className="challenge-proposal-grid">
+                    <div><span>{copy("WHEN", "အချိန်")}</span><b>{formatNotificationDate(challenge.startsAt)}</b></div>
+                    <div><span>{copy("VENUE", "ကွင်း")}</span><b>{challenge.venue}</b><small>{challenge.region} · {challenge.district} · {challenge.township}</small></div>
+                    <div><span>{copy("MATCH", "ပွဲ")}</span><b>{challenge.format} · {challenge.durationMinutes} {copy("min", "မိနစ်")}</b><small>{costLabel}</small></div>
+                  </div>
+                  {(challenge.message || challenge.rules) && <div className="challenge-copy-grid">{challenge.message && <div><span>{copy("MESSAGE", "မက်ဆေ့ချ်")}</span><p>{challenge.message}</p></div>}{challenge.rules && <div><span>{copy("RULES", "စည်းကမ်း")}</span><p>{challenge.rules}</p></div>}</div>}
+                  <footer className="challenge-card-actions">
+                    {challenge.status === "accepted" && challenge.acceptedMatchId && <button className="primary" onClick={() => router.push(`/matches/${challenge.acceptedMatchId}`)}>{copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်မည်")} →</button>}
+                    {canRespond && <button className="primary" disabled={teamChallengeBusy} onClick={() => resolveTeamChallenge(challenge, "accept")}>{copy("ACCEPT", "လက်ခံမည်")}</button>}
+                    {canRespond && <button disabled={teamChallengeBusy} onClick={() => openTeamChallengeModal(null, challenge)}>{copy("SUGGEST CHANGES", "ပြင်ဆင်ချက် အဆိုပြုမည်")}</button>}
+                    {canRespond && <button disabled={teamChallengeBusy} onClick={() => resolveTeamChallenge(challenge, "reject")}>{copy("REJECT", "ငြင်းပယ်မည်")}</button>}
+                    {active && <button className="danger" disabled={teamChallengeBusy} onClick={() => resolveTeamChallenge(challenge, "withdraw")}>{copy("WITHDRAW", "ပြန်ရုပ်သိမ်းမည်")}</button>}
+                    {active && !canRespond && <small>{copy("The other team must respond to your latest proposal.", "သင့်နောက်ဆုံးအဆိုပြုချက်ကို အခြားအသင်းက တုံ့ပြန်ရမည်။")}</small>}
+                  </footer>
+                </article>;
+              })}</div>}
+            </section>
+          )}
 
           {sharedTeam && !teams.some((team) => team.id === sharedTeam.id) && (
             <div className="team-invite-banner">
@@ -2746,7 +3185,10 @@ export default function Home() {
                 {sharedTeam.description && <p className="team-description">{sharedTeam.description}</p>}
                 <p>{user ? copy("Use this shared link to request a place. A captain or co-captain will confirm your roster spot.", "ဤမျှဝေထားသောလင့်ခ်မှ အသင်းဝင်ခွင့်တောင်းနိုင်ပါသည်။ အသင်းခေါင်းဆောင် သို့မဟုတ် တွဲဖက်ခေါင်းဆောင်က အတည်ပြုပါမည်။") : copy("Sign in to request a place on this team.", "ဤအသင်းသို့ ဝင်ခွင့်တောင်းရန် အကောင့်ဝင်ပါ။")}</p>
               </div>
-              <button className="primary-cta compact" disabled={teamBusy || sharedJoinRequested} onClick={user ? requestToJoinSharedTeam : () => openAuth("signin")}>{sharedJoinRequested ? copy("REQUEST SENT", "တောင်းဆိုပြီးပါပြီ") : user ? copy("REQUEST TO JOIN", "အသင်းဝင်ခွင့်တောင်းမည်") : copy("SIGN IN TO JOIN", "အကောင့်ဝင်မည်")}</button>
+              <div className="team-invite-actions">
+                {managedTeams.length > 0 && <button className="primary-cta compact" onClick={() => openTeamChallengeModal(sharedTeam)}>{copy("CHALLENGE TEAM", "အသင်းကို စိန်ခေါ်မည်")}</button>}
+                <button className="primary-cta compact outline" disabled={teamBusy || sharedJoinRequested} onClick={user ? requestToJoinSharedTeam : () => openAuth("signin")}>{sharedJoinRequested ? copy("REQUEST SENT", "တောင်းဆိုပြီးပါပြီ") : user ? copy("REQUEST TO JOIN", "အသင်းဝင်ခွင့်တောင်းမည်") : copy("SIGN IN TO JOIN", "အကောင့်ဝင်မည်")}</button>
+              </div>
             </div>
           )}
 
@@ -3002,6 +3444,39 @@ export default function Home() {
               {teamModalMode === "edit" && selectedTeam && <div className="team-code wide"><span>{copy("SHARE CODE", "မျှဝေရန်ကုဒ်")}</span><b>{selectedTeam.team_code}</b><small>{copy("Use Invite player to create the shareable join link.", "မျှဝေနိုင်သော ဝင်ခွင့်လင့်ခ်ရရန် ကစားသမားဖိတ်ရန်ကို နှိပ်ပါ။")}</small></div>}
               {teamError && <div className="auth-error wide" role="alert">{teamError}</div>}
               <button type="submit" disabled={teamBusy}>{teamBusy ? copy("SAVING…", "သိမ်းနေသည်…") : teamModalMode === "create" ? copy("CREATE TEAM →", "အသင်းဖန်တီးမည် →") : copy("SAVE TEAM →", "အသင်းသိမ်းမည် →")}</button>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {teamChallengeModalOpen && user && teamChallengeTarget && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => !teamChallengeBusy && setTeamChallengeModalOpen(false)}>
+          <section className="team-modal challenge-modal" role="dialog" aria-modal="true" aria-labelledby="challenge-modal-title" onMouseDown={(event) => event.stopPropagation()}>
+            <button className="modal-close" disabled={teamChallengeBusy} onClick={() => setTeamChallengeModalOpen(false)} aria-label={copy("Close challenge form", "စိန်ခေါ်မှုပုံစံ ပိတ်ရန်")}>×</button>
+            <span className="section-kicker">{editingTeamChallenge ? copy("COUNTER PROPOSAL", "ပြန်လည်အဆိုပြုချက်") : copy("DIRECT TEAM CHALLENGE", "တိုက်ရိုက်အသင်းစိန်ခေါ်မှု")}</span>
+            <h2 id="challenge-modal-title">{editingTeamChallenge ? copy("SUGGEST CHANGES", "ပြင်ဆင်ချက် အဆိုပြုမည်") : copy("CHALLENGE TEAM", "အသင်းကို စိန်ခေါ်မည်")}</h2>
+            <div className="challenge-versus"><div><span>{copy("YOUR TEAM", "သင့်အသင်း")}</span><b>{managedTeams.find((team) => team.id === teamChallengeForm.sendingTeamId)?.name ?? copy("Choose team", "အသင်းရွေးပါ")}</b></div><i>VS</i><div><span>{copy("OPPONENT", "ပြိုင်ဘက်")}</span><b>{teamChallengeTarget.name}</b></div></div>
+            <form className="team-form challenge-form" onSubmit={submitTeamChallenge}>
+              <label className="wide">{copy("SENDING TEAM", "စိန်ခေါ်မည့်အသင်း")}
+                <select value={teamChallengeForm.sendingTeamId} disabled={Boolean(editingTeamChallenge)} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, sendingTeamId: event.target.value }))} required>
+                  {managedTeams.map((team) => <option value={team.id} key={team.id}>{team.name} · {teamMemberships[team.id] === "co_captain" ? copy("Co-captain", "တွဲဖက်ခေါင်းဆောင်") : copy("Captain", "အသင်းခေါင်းဆောင်")}</option>)}
+                </select>
+              </label>
+              <label>{copy("STATE / REGION", "တိုင်း/ပြည်နယ်")}<select value={teamChallengeForm.region} onChange={(event) => updateTeamChallengeLocation({ region: event.target.value })} required>{regionOptions.map((region) => <option value={region} key={region}>{region}</option>)}</select></label>
+              <label>{copy("DISTRICT / CITY", "ခရိုင်/မြို့")}<select value={teamChallengeForm.district} onChange={(event) => updateTeamChallengeLocation({ district: event.target.value })} required>{challengeDistrictOptions.map((district) => <option value={district} key={district}>{district}</option>)}</select></label>
+              <label>{copy("TOWNSHIP", "မြို့နယ်")}<select value={teamChallengeForm.locationId} onChange={(event) => updateTeamChallengeLocation({ locationId: event.target.value })} required>{challengeTownshipOptions.map((location) => <option value={location.id} key={location.id}>{location.township} · {location.pcode}</option>)}</select></label>
+              <label>{copy("VENUE", "ကွင်း")}<input value={teamChallengeForm.venue} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, venue: event.target.value }))} maxLength={120} placeholder={copy("Court or venue name", "ကွင်းအမည်")} required /></label>
+              <label>{copy("MATCH DATE", "ပွဲရက်")}<input type="date" min={new Date().toISOString().slice(0, 10)} value={teamChallengeForm.date} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, date: event.target.value }))} required /></label>
+              <label>{copy("START TIME", "စတင်ချိန်")}<input type="time" value={teamChallengeForm.time} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, time: event.target.value }))} required /></label>
+              <label>{copy("MATCH FORMAT", "ပွဲပုံစံ")}<select value={teamChallengeForm.format} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, format: event.target.value as TeamChallengeForm["format"] }))}><option value="5v5">5v5</option><option value="6v6">6v6</option><option value="7v7">7v7</option></select></label>
+              <label>{copy("DURATION", "ပွဲကြာချိန်")}<select value={teamChallengeForm.durationMinutes} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, durationMinutes: Number(event.target.value) }))}><option value="60">60 {copy("minutes", "မိနစ်")}</option><option value="75">75 {copy("minutes", "မိနစ်")}</option><option value="90">90 {copy("minutes", "မိနစ်")}</option><option value="120">120 {copy("minutes", "မိနစ်")}</option></select></label>
+              <label>{copy("COST TYPE", "ကုန်ကျစရိတ်ပုံစံ")}<select value={teamChallengeForm.costUnit} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, costUnit: event.target.value as TeamChallengeCostUnit }))}><option value="per_player">{copy("Per player", "ကစားသမားတစ်ဦးလျှင်")}</option><option value="per_team">{copy("Per team", "အသင်းတစ်သင်းလျှင်")}</option><option value="free">{copy("Free", "အခမဲ့")}</option></select></label>
+              <label>{copy("COST (MMK)", "ကုန်ကျစရိတ် (ကျပ်)")}<input type="number" min="0" max="1000000" disabled={teamChallengeForm.costUnit === "free"} value={teamChallengeForm.costAmount} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, costAmount: Math.max(0, Math.min(1000000, Number(event.target.value))) }))} required /></label>
+              <label className="wide">{copy("OPTIONAL MESSAGE", "မက်ဆေ့ချ် (မထည့်လည်းရ)")}<textarea maxLength={1000} rows={3} value={teamChallengeForm.message} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, message: event.target.value }))} placeholder={copy("Introduce your team or explain the proposed match.", "သင့်အသင်းကို မိတ်ဆက်ပါ သို့မဟုတ် အဆိုပြုပွဲအကြောင်း ရှင်းပြပါ။")} /><small>{teamChallengeForm.message.length}/1000</small></label>
+              <label className="wide">{copy("RULES & NOTES", "စည်းကမ်းနှင့် မှတ်ချက်")}<textarea maxLength={2000} rows={4} value={teamChallengeForm.rules} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, rules: event.target.value }))} placeholder={copy("Jersey colours, arrival time, payment, and match rules.", "အင်္ကျီအရောင်၊ ရောက်ချိန်၊ ငွေပေးချေမှုနှင့် ပွဲစည်းကမ်းများ။")} /><small>{teamChallengeForm.rules.length}/2000</small></label>
+              <p className="match-form-note wide">{copy("The other team can accept, reject, or revise this proposal. Only the other side can accept the latest version.", "အခြားအသင်းက လက်ခံ၊ ငြင်းပယ် သို့မဟုတ် ပြင်ဆင်အဆိုပြုနိုင်သည်။ နောက်ဆုံးအဆိုပြုချက်ကို အခြားဘက်သာ လက်ခံနိုင်သည်။")}</p>
+              {teamChallengeError && <div className="auth-error wide" role="alert">{teamChallengeError}</div>}
+              <button type="submit" disabled={teamChallengeBusy}>{teamChallengeBusy ? copy("SENDING…", "ပို့နေသည်…") : editingTeamChallenge ? `${copy("SEND CHANGES", "ပြင်ဆင်ချက်ပို့မည်")} →` : `${copy("SEND CHALLENGE", "စိန်ခေါ်မှုပို့မည်")} →`}</button>
             </form>
           </section>
         </div>
