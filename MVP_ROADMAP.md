@@ -159,13 +159,13 @@ Primary home-screen action: **Find a match near you.**
 
 ### 9. Post-Match Experience
 
-- `[ ]` Record final score
-- `[ ]` Confirm whether the match happened
-- `[ ]` Rate attendance
-- `[ ]` Rate sportsmanship
-- `[ ]` Match history for players
-- `[ ]` Match history for teams
-- `[ ]` Optional MVP/player-of-the-match selection
+- `[x]` Record and mutually confirm final scores with audited corrections
+- `[x]` Confirm whether the match was played or was a No contest
+- `[x]` Rate and finalize attendance
+- `[x]` Rate sportsmanship
+- `[x]` Match history for players in My Matches and Profile
+- `[x]` Public match history and win/draw/loss totals for teams
+- `[x]` 48-hour attended-player MVP voting with joint winners
 
 ### 10. Admin Dashboard
 
@@ -219,8 +219,8 @@ Primary home-screen action: **Find a match near you.**
 
 ## Next Slice
 
-Build the first **Post-Match Experience** slice:
+Build the first **Admin Dashboard** slice:
 
-- `[ ]` Record and confirm the final score
-- `[ ]` Add match history for players and teams
-- `[ ]` Add optional MVP/player-of-the-match selection
+- `[ ]` Add admin-only user, team, match, and venue management
+- `[ ]` Expand moderation review and suspension controls
+- `[ ]` Add activity, cancellation, completion, and no-show metrics

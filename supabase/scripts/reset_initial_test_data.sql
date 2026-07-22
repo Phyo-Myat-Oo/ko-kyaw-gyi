@@ -116,10 +116,83 @@ begin
       'scheduled', 'Thuwunna Futsal Arena', now() - interval '3 hours',
       'Ended fixture reserved for score, attendance, rating, and history testing.', thingangyun_id, 'Thingangyun',
       '5v5', 'Balanced', 'Post-Match Test Fixture', 0, 0, 30000, 'per_team', 60, 'indoor', 'teams'
+    ),
+    (
+      '10000000-0000-4000-8000-000000000009', mmdt_team_id, phyo_team_id, mmdt_team_id, phyo_team_id,
+      'completed', 'Sanchaung Sports Hub', now() - interval '6 days',
+      'Completed fixture with an expired MVP vote for history testing.', sanchaung_id, 'Sanchaung',
+      '5v5', 'Competitive', 'Completed History Fixture', 0, 0, 40000, 'per_team', 75, 'indoor', 'teams'
     );
 
   -- Prepare attendance rows for the ended fixture without pre-filling results.
   perform public._ensure_match_attendance('10000000-0000-4000-8000-000000000008'::uuid);
+
+  -- Seed one official completed result and an expired MVP window so every
+  -- history state can be exercised immediately after a reset.
+  perform public._ensure_match_attendance('10000000-0000-4000-8000-000000000009'::uuid);
+  update public.match_attendance
+  set status = 'attended', self_confirmed_at = now() - interval '5 days',
+      marked_by = mmdt_captain_id, marked_at = now() - interval '5 days',
+      updated_at = now() - interval '5 days'
+  where match_id = '10000000-0000-4000-8000-000000000009'::uuid;
+
+  update public.matches
+  set attendance_finalized_at = now() - interval '5 days',
+      mvp_voting_opened_at = now() - interval '4 days',
+      mvp_voting_closes_at = now() - interval '2 days'
+  where id = '10000000-0000-4000-8000-000000000009'::uuid;
+
+  insert into public.match_result_rounds (
+    id, match_id, version, state, outcome, home_score, away_score,
+    opened_by_user_id, opened_by_team_id, created_at, updated_at, confirmed_at
+  ) values (
+    '30000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000009', 1, 'confirmed', 'played', 3, 2,
+    mmdt_captain_id, mmdt_team_id, now() - interval '5 days',
+    now() - interval '5 days', now() - interval '5 days'
+  );
+
+  insert into public.match_result_reports (
+    round_id, reporting_team_id, reporting_user_id, revision,
+    outcome, home_score, away_score, created_at
+  ) values
+    (
+      '30000000-0000-4000-8000-000000000001', mmdt_team_id,
+      mmdt_captain_id, 1, 'played', 3, 2, now() - interval '5 days 10 minutes'
+    ),
+    (
+      '30000000-0000-4000-8000-000000000001', phyo_team_id,
+      phyo_captain_id,
+      1, 'played', 3, 2, now() - interval '5 days'
+    );
+
+  insert into public.match_result_events (
+    match_id, round_id, kind, actor_user_id, actor_team_id, payload, created_at
+  ) values (
+    '10000000-0000-4000-8000-000000000009',
+    '30000000-0000-4000-8000-000000000001', 'confirmed',
+    mmdt_captain_id, mmdt_team_id,
+    jsonb_build_object('version', 1, 'outcome', 'played', 'homeScore', 3, 'awayScore', 2),
+    now() - interval '5 days'
+  );
+
+  with eligible as (
+    select array_agg(attendance.user_id order by attendance.user_id) as users
+    from public.match_attendance as attendance
+    where attendance.match_id = '10000000-0000-4000-8000-000000000009'::uuid
+      and attendance.status = 'attended'
+  )
+  insert into public.match_mvp_votes (match_id, voter_id, nominee_id, created_at, updated_at)
+  select '10000000-0000-4000-8000-000000000009'::uuid, vote.voter, vote.nominee,
+    now() - interval '3 days', now() - interval '3 days'
+  from eligible
+  cross join lateral (
+    values
+      (eligible.users[1], eligible.users[2]),
+      (eligible.users[2], eligible.users[1]),
+      (eligible.users[3], eligible.users[1])
+  ) as vote(voter, nominee)
+  where cardinality(eligible.users) >= 3;
 end
 $$;
 

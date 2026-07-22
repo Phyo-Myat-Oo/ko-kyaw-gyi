@@ -33,6 +33,7 @@ type Announcement = {
 
 type MatchDetails = {
   id: string;
+  status: "open" | "scheduled" | "completed" | "disputed" | "cancelled";
   title: string;
   venue: string;
   area: string;
@@ -47,6 +48,9 @@ type MatchDetails = {
   courtType: "indoor" | "outdoor";
   notes: string | null;
   teamName: string;
+  homeTeamId: string;
+  awayTeamId: string | null;
+  awayTeamName: string | null;
   latitude: number | null;
   longitude: number | null;
 };
@@ -100,6 +104,72 @@ type MatchTrustState = {
   isParticipant: boolean;
   attendanceFinalizedAt: string | null;
   players: TrustPlayer[];
+};
+
+type ResultProposal = {
+  teamId: string;
+  teamName: string;
+  outcome: "played" | "no_contest";
+  homeScore: number | null;
+  awayScore: number | null;
+  revision: number;
+  submittedAt: string;
+  isMine: boolean;
+};
+
+type OfficialResult = {
+  roundId: string;
+  version: number;
+  outcome: "played" | "no_contest";
+  homeScore: number | null;
+  awayScore: number | null;
+  confirmedAt: string;
+};
+
+type MvpCandidate = {
+  userId: string;
+  name: string;
+  photoUrl: string | null;
+  isMe?: boolean;
+  votes?: number;
+};
+
+type PostMatchState = {
+  matchId: string;
+  ended: boolean;
+  matchStatus: MatchDetails["status"];
+  homeTeam: { id: string; name: string };
+  awayTeam: { id: string; name: string } | null;
+  awayLabel: string;
+  managerTeamId: string | null;
+  isParticipant: boolean;
+  canSubmit: boolean;
+  canCorrect: boolean;
+  requiredReports: number;
+  officialResult: OfficialResult | null;
+  activeRound: {
+    roundId: string;
+    version: number;
+    state: "pending" | "disputed";
+    isCorrection: boolean;
+    proposals: ResultProposal[];
+  } | null;
+  attendanceFinalizedAt: string | null;
+  mvp: {
+    openedAt: string | null;
+    closesAt: string | null;
+    isOpen: boolean;
+    isClosed: boolean;
+    candidates: MvpCandidate[];
+    myVoteId: string | null;
+    winners: MvpCandidate[];
+  };
+};
+
+type ResultForm = {
+  outcome: "played" | "no_contest";
+  homeScore: number;
+  awayScore: number;
 };
 
 type ReportForm = {
@@ -187,6 +257,11 @@ export default function MatchRoomPage() {
   const [trustLoading, setTrustLoading] = useState(false);
   const [trustFeedback, setTrustFeedback] = useState("");
   const [reportForm, setReportForm] = useState<ReportForm | null>(null);
+  const [postMatch, setPostMatch] = useState<PostMatchState | null>(null);
+  const [postMatchLoading, setPostMatchLoading] = useState(false);
+  const [postMatchFeedback, setPostMatchFeedback] = useState("");
+  const [resultForm, setResultForm] = useState<ResultForm>({ outcome: "played", homeScore: 0, awayScore: 0 });
+  const [correctionOpen, setCorrectionOpen] = useState(false);
 
   const copy = (english: string, myanmar: string) => language === "MM" ? myanmar : english;
   const logisticsRegions = useMemo(() => Array.from(new Set(locations.map((location) => location.region))), [locations]);
@@ -254,6 +329,29 @@ export default function MatchRoomPage() {
     setTrustState(data as MatchTrustState);
   }, [matchId, supabase]);
 
+  const loadPostMatchState = useCallback(async () => {
+    if (!matchId) return;
+    setPostMatchLoading(true);
+    const { data, error: postMatchError } = await supabase.rpc("rpc_get_post_match_state", { p_match_id: matchId });
+    setPostMatchLoading(false);
+    if (postMatchError || !data) {
+      setPostMatch(null);
+      return;
+    }
+    const next = data as PostMatchState;
+    setPostMatch(next);
+    const proposal = next.activeRound?.proposals.find((item) => !item.isMine)
+      ?? next.activeRound?.proposals[0];
+    const result = proposal ?? next.officialResult;
+    if (result) {
+      setResultForm({
+        outcome: result.outcome,
+        homeScore: result.homeScore ?? 0,
+        awayScore: result.awayScore ?? 0,
+      });
+    }
+  }, [matchId, supabase]);
+
   useEffect(() => {
     let active = true;
     supabase.auth.getUser().then(({ data }) => {
@@ -262,6 +360,7 @@ export default function MatchRoomPage() {
       loadManagedTeams(data.user);
       loadHostTeamMembership(data.user);
       loadTrustState(data.user);
+      loadPostMatchState();
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
@@ -269,6 +368,7 @@ export default function MatchRoomPage() {
       loadManagedTeams(session?.user ?? null);
       loadHostTeamMembership(session?.user ?? null);
       loadTrustState(session?.user ?? null);
+      loadPostMatchState();
       loadRoom();
     });
     const initialLoad = window.setTimeout(() => {
@@ -279,7 +379,7 @@ export default function MatchRoomPage() {
       window.clearTimeout(initialLoad);
       listener.subscription.unsubscribe();
     };
-  }, [loadHostTeamMembership, loadManagedTeams, loadRoom, loadTrustState, supabase]);
+  }, [loadHostTeamMembership, loadManagedTeams, loadPostMatchState, loadRoom, loadTrustState, supabase]);
 
   useEffect(() => {
     const initialUpdate = window.setTimeout(() => setNow(Date.now()), 0);
@@ -496,7 +596,7 @@ export default function MatchRoomPage() {
     }
     setTrustFeedback(copy("Attendance finalized. This match now counts toward reliability.", "တက်ရောက်မှုစာရင်း အပြီးသတ်ပါပြီ။ ယုံကြည်ရမှုအမှတ်တွင် ထည့်တွက်ပါမည်။"));
     window.dispatchEvent(new Event("ko-kyaw-gyi-matches-changed"));
-    await Promise.all([loadTrustState(user), loadRoom()]);
+    await Promise.all([loadTrustState(user), loadPostMatchState(), loadRoom()]);
   }
 
   async function ratePlayer(player: TrustPlayer, score: number) {
@@ -555,6 +655,50 @@ export default function MatchRoomPage() {
     setReportForm(null);
   }
 
+  async function submitMatchResult(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!postMatch?.managerTeamId) return;
+    setActionBusy(correctionOpen ? "result-correction" : "result-submit");
+    setPostMatchFeedback("");
+    const rpcName = correctionOpen ? "rpc_start_match_result_correction" : "rpc_submit_match_result";
+    const { error: resultError } = await supabase.rpc(rpcName, {
+      p_match_id: matchId,
+      p_outcome: resultForm.outcome,
+      p_home_score: resultForm.outcome === "played" ? resultForm.homeScore : null,
+      p_away_score: resultForm.outcome === "played" ? resultForm.awayScore : null,
+    });
+    setActionBusy("");
+    if (resultError) {
+      setPostMatchFeedback(copy(
+        "The result could not be submitted. Check the score and try again.",
+        "ရလဒ်ကို မတင်နိုင်ပါ။ ဂိုးရလဒ်ကို စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။",
+      ));
+      return;
+    }
+    setCorrectionOpen(false);
+    setPostMatchFeedback(postMatch.requiredReports === 1
+      ? copy("Official result saved.", "အတည်ပြုရလဒ်ကို သိမ်းပြီးပါပြီ။")
+      : copy("Result submitted. Waiting for the other team to agree.", "ရလဒ်တင်ပြီးပါပြီ။ အခြားအသင်း၏ အတည်ပြုချက်ကို စောင့်နေသည်။"));
+    window.dispatchEvent(new Event("ko-kyaw-gyi-matches-changed"));
+    await Promise.all([loadPostMatchState(), loadRoom()]);
+  }
+
+  async function voteForMvp(nominee: MvpCandidate) {
+    setActionBusy(`mvp-${nominee.userId}`);
+    setPostMatchFeedback("");
+    const { error: voteError } = await supabase.rpc("rpc_vote_match_mvp", {
+      p_match_id: matchId,
+      p_nominee_id: nominee.userId,
+    });
+    setActionBusy("");
+    if (voteError) {
+      setPostMatchFeedback(copy("Your MVP vote could not be saved.", "အကောင်းဆုံးကစားသမားမဲကို မသိမ်းနိုင်ပါ။"));
+      return;
+    }
+    setPostMatchFeedback(copy(`Your vote for ${nominee.name} is saved.`, `${nominee.name} အတွက် သင့်မဲကို သိမ်းပြီးပါပြီ။`));
+    await loadPostMatchState();
+  }
+
   const match = room?.match;
   const myRequest = room?.requests.find((request) => request.isMine) ?? null;
   const captainRequests = room?.requests.filter((request) => request.status === "pending" || request.status === "waitlisted") ?? [];
@@ -597,7 +741,7 @@ export default function MatchRoomPage() {
             <div><span>{copy("FEE", "ကုန်ကျစရိတ်")}</span><b>{formatFee(match)}</b></div>
           </section>
 
-          {room.isManager && <section className="room-page-section room-logistics-panel">
+          {room.isManager && !postMatch?.ended && <section className="room-page-section room-logistics-panel">
             <div className="room-section-title">
               <span>{copy("CAPTAIN CONTROLS", "အသင်းခေါင်းဆောင် ထိန်းချုပ်မှု")}</span>
               <h2>{copy("Match logistics", "ပွဲကွင်းနှင့် အချိန်")}</h2>
@@ -633,10 +777,79 @@ export default function MatchRoomPage() {
             <div className="room-page-roster">
               <div className="room-page-host"><span>{match.teamName.slice(0, 2).toUpperCase()}</span><b>{match.teamName}</b><small>{copy("HOST TEAM", "အိမ်ရှင်အသင်း")}</small></div>
               {room.confirmed.map((participant) => <div key={participant.id}><span>{participant.name.slice(0, 2).toUpperCase()}</span><b>{participant.name}</b><small>{participant.type === "team" ? copy("TEAM", "အသင်း") : copy("PLAYER", "ကစားသမား")}</small></div>)}
-              {match.openPlayerSlots > 0 && <div className="room-page-open"><span>+{match.openPlayerSlots}</span><b>{copy("Player spots", "ကစားသမားနေရာ")}</b><small>{copy("OPEN", "ဖွင့်ထားသည်")}</small></div>}
-              {match.openTeamSlots > 0 && <div className="room-page-open"><span>+{match.openTeamSlots}</span><b>{copy("Team spots", "အသင်းနေရာ")}</b><small>{copy("OPEN", "ဖွင့်ထားသည်")}</small></div>}
+              {!postMatch?.ended && match.openPlayerSlots > 0 && <div className="room-page-open"><span>+{match.openPlayerSlots}</span><b>{copy("Player spots", "ကစားသမားနေရာ")}</b><small>{copy("OPEN", "ဖွင့်ထားသည်")}</small></div>}
+              {!postMatch?.ended && match.openTeamSlots > 0 && <div className="room-page-open"><span>+{match.openTeamSlots}</span><b>{copy("Team spots", "အသင်းနေရာ")}</b><small>{copy("OPEN", "ဖွင့်ထားသည်")}</small></div>}
             </div>
           </section>
+
+          {(postMatchLoading || postMatch?.ended) && <section className="room-page-section post-match-panel">
+            <div className="room-section-title">
+              <span>{copy("POST-MATCH", "ပွဲပြီးနောက်")}</span>
+              <h2>{copy("Result and player of the match", "ရလဒ်နှင့် ပွဲစဉ်အကောင်းဆုံးကစားသမား")}</h2>
+            </div>
+
+            {postMatchLoading && <p className="room-muted">{copy("Loading the post-match desk…", "ပွဲပြီးနောက် အချက်အလက်များ ဖွင့်နေသည်…")}</p>}
+
+            {postMatch && <>
+              <div className="post-match-scoreboard">
+                <div><small>{copy("HOME", "အိမ်ရှင်")}</small><b>{postMatch.homeTeam.name}</b></div>
+                <strong>{postMatch.officialResult?.outcome === "no_contest"
+                  ? copy("NO CONTEST", "ပွဲမဖြစ်ခဲ့")
+                  : postMatch.officialResult
+                    ? `${postMatch.officialResult.homeScore} — ${postMatch.officialResult.awayScore}`
+                    : copy("— : —", "— : —")}</strong>
+                <div><small>{copy("AWAY", "ဧည့်သည်")}</small><b>{postMatch.awayLabel}</b></div>
+              </div>
+
+              {postMatch.officialResult && <div className="post-match-official">
+                <b>✓ {postMatch.officialResult.outcome === "no_contest" ? copy("OFFICIAL NO CONTEST", "ပွဲမဖြစ်ခဲ့ကြောင်း အတည်ပြုပြီး") : copy("OFFICIAL RESULT", "အတည်ပြုရလဒ်")}</b>
+                <span>{copy(`Version ${postMatch.officialResult.version}`, `ဗားရှင်း ${postMatch.officialResult.version}`)} · {formatDateTime(postMatch.officialResult.confirmedAt, language)}</span>
+              </div>}
+
+              {postMatch.activeRound && <div className={`post-match-round ${postMatch.activeRound.state}`}>
+                <div><b>{postMatch.activeRound.state === "disputed" ? copy("RESULTS DO NOT MATCH", "ရလဒ်များ မကိုက်ညီပါ") : postMatch.activeRound.isCorrection ? copy("CORRECTION WAITING", "ပြင်ဆင်ချက် စောင့်နေသည်") : copy("WAITING FOR AGREEMENT", "နှစ်သင်းသဘောတူမှု စောင့်နေသည်")}</b><span>{copy(`Proposal version ${postMatch.activeRound.version}`, `အဆိုပြုဗားရှင်း ${postMatch.activeRound.version}`)}</span></div>
+                {postMatch.activeRound.proposals.length > 0 && <div className="post-match-proposals">{postMatch.activeRound.proposals.map((proposal) => <article key={`${proposal.teamId}-${proposal.revision}`}>
+                  <small>{proposal.teamName}{proposal.isMine ? copy(" · YOUR TEAM", " · သင့်အသင်း") : ""}</small>
+                  <b>{proposal.outcome === "no_contest" ? copy("No contest", "ပွဲမဖြစ်ခဲ့") : `${proposal.homeScore} — ${proposal.awayScore}`}</b>
+                </article>)}</div>}
+              </div>}
+
+              {postMatch.canSubmit && ((!postMatch.officialResult || postMatch.activeRound) || correctionOpen) && <form className="post-match-result-form" onSubmit={submitMatchResult}>
+                <div className="post-match-outcome-toggle">
+                  <button type="button" className={resultForm.outcome === "played" ? "active" : ""} onClick={() => setResultForm((current) => ({ ...current, outcome: "played" }))}>{copy("MATCH PLAYED", "ပွဲကစားခဲ့သည်")}</button>
+                  <button type="button" className={resultForm.outcome === "no_contest" ? "active" : ""} onClick={() => setResultForm((current) => ({ ...current, outcome: "no_contest" }))}>{copy("NO CONTEST", "ပွဲမဖြစ်ခဲ့")}</button>
+                </div>
+                {resultForm.outcome === "played" && <div className="post-match-score-inputs">
+                  <label>{postMatch.homeTeam.name}<input type="number" min="0" max="99" required value={resultForm.homeScore} onChange={(event) => setResultForm((current) => ({ ...current, homeScore: Math.max(0, Math.min(99, Number(event.target.value))) }))} /></label>
+                  <span>—</span>
+                  <label>{postMatch.awayLabel}<input type="number" min="0" max="99" required value={resultForm.awayScore} onChange={(event) => setResultForm((current) => ({ ...current, awayScore: Math.max(0, Math.min(99, Number(event.target.value))) }))} /></label>
+                </div>}
+                <div className="post-match-form-actions">
+                  {correctionOpen && <button type="button" onClick={() => setCorrectionOpen(false)}>{copy("CANCEL", "မလုပ်တော့")}</button>}
+                  <button type="submit" disabled={actionBusy === "result-submit" || actionBusy === "result-correction"}>{actionBusy.startsWith("result-") ? copy("SUBMITTING…", "တင်နေသည်…") : correctionOpen ? copy("PROPOSE CORRECTION", "ပြင်ဆင်ချက် အဆိုပြုမည်") : postMatch.activeRound ? copy("CONFIRM OR REVISE", "အတည်ပြု သို့မဟုတ် ပြင်မည်") : copy("SUBMIT RESULT", "ရလဒ်တင်မည်")}</button>
+                </div>
+              </form>}
+
+              {postMatch.officialResult && postMatch.canCorrect && !correctionOpen && <button className="post-match-correction-button" onClick={() => {
+                setResultForm({ outcome: postMatch.officialResult!.outcome, homeScore: postMatch.officialResult!.homeScore ?? 0, awayScore: postMatch.officialResult!.awayScore ?? 0 });
+                setCorrectionOpen(true);
+              }}>{copy("PROPOSE A RESULT CORRECTION", "ရလဒ်ပြင်ဆင်ချက် အဆိုပြုမည်")}</button>}
+
+              {postMatch.officialResult?.outcome === "played" && <div className="mvp-voting-panel">
+                <div><span>{copy("PLAYER OF THE MATCH", "ပွဲစဉ်အကောင်းဆုံးကစားသမား")}</span><h3>{postMatch.mvp.isClosed ? copy("Voting result", "မဲရလဒ်") : copy("Cast your vote", "သင့်မဲပေးပါ")}</h3></div>
+                {!postMatch.attendanceFinalizedAt && <p>{copy("MVP voting opens after attendance is finalized.", "တက်ရောက်မှုစာရင်း အပြီးသတ်ပြီးနောက် အကောင်းဆုံးကစားသမားမဲ ဖွင့်ပါမည်။")}</p>}
+                {postMatch.attendanceFinalizedAt && !postMatch.mvp.openedAt && <p>{copy("MVP voting is preparing to open.", "အကောင်းဆုံးကစားသမားမဲ ဖွင့်ရန် ပြင်ဆင်နေသည်။")}</p>}
+                {postMatch.mvp.isOpen && <>
+                  <p>{copy("Choose another attended player. Totals stay hidden until voting closes.", "တက်ရောက်ခဲ့သော အခြားကစားသမားတစ်ဦးကို ရွေးပါ။ မဲပိတ်ချိန်အထိ စုစုပေါင်းမဲကို ဖျောက်ထားပါမည်။")}</p>
+                  <div className="mvp-candidate-grid">{postMatch.mvp.candidates.filter((candidate) => !candidate.isMe).map((candidate) => <button className={postMatch.mvp.myVoteId === candidate.userId ? "active" : ""} disabled={actionBusy === `mvp-${candidate.userId}`} key={candidate.userId} onClick={() => voteForMvp(candidate)}><span>{candidate.photoUrl ? <img src={candidate.photoUrl} alt="" /> : candidate.name.slice(0, 2).toUpperCase()}</span><b>{candidate.name}</b><small>{postMatch.mvp.myVoteId === candidate.userId ? copy("YOUR VOTE", "သင့်မဲ") : copy("VOTE", "မဲပေးမည်")}</small></button>)}</div>
+                  <small>{copy("Voting closes", "မဲပိတ်ချိန်")} · {postMatch.mvp.closesAt ? formatDateTime(postMatch.mvp.closesAt, language) : ""}</small>
+                </>}
+                {postMatch.mvp.isClosed && <div className="mvp-winner-grid">{postMatch.mvp.winners.length ? postMatch.mvp.winners.map((winner) => <article key={winner.userId}><span>{winner.photoUrl ? <img src={winner.photoUrl} alt="" /> : winner.name.slice(0, 2).toUpperCase()}</span><div><small>{postMatch.mvp.winners.length > 1 ? copy("JOINT MVP", "ပူးတွဲအကောင်းဆုံး") : copy("MATCH MVP", "ပွဲစဉ်အကောင်းဆုံး")}</small><b>{winner.name}</b></div></article>) : <p>{copy("No MVP votes were cast.", "အကောင်းဆုံးကစားသမားမဲ မပေးခဲ့ပါ။")}</p>}</div>}
+              </div>}
+
+              {postMatchFeedback && <p className="room-success" role="status">{postMatchFeedback}</p>}
+            </>}
+          </section>}
 
           {user && <section className="room-page-section trust-match-panel">
             <div className="room-section-title">
@@ -705,7 +918,7 @@ export default function MatchRoomPage() {
 
           <section className="room-page-section">
             <div className="room-section-title"><span>{copy("ANNOUNCEMENTS", "ကြေညာချက်များ")}</span><h2>{copy("Match updates", "ပွဲအပ်ဒိတ်များ")}</h2></div>
-            {room.isManager && <form className="announcement-form" onSubmit={postAnnouncement}><textarea maxLength={600} value={announcementBody} onChange={(event) => setAnnouncementBody(event.target.value)} placeholder={copy("Share an update with everyone in this match room…", "ပွဲခန်းရှိသူများအား အပ်ဒိတ်တစ်ခု မျှဝေပါ…")} /><button disabled={actionBusy === "announcement"}>{actionBusy === "announcement" ? copy("POSTING…", "တင်နေသည်…") : copy("POST UPDATE", "အပ်ဒိတ်တင်မည်")}</button></form>}
+            {room.isManager && !postMatch?.ended && <form className="announcement-form" onSubmit={postAnnouncement}><textarea maxLength={600} value={announcementBody} onChange={(event) => setAnnouncementBody(event.target.value)} placeholder={copy("Share an update with everyone in this match room…", "ပွဲခန်းရှိသူများအား အပ်ဒိတ်တစ်ခု မျှဝေပါ…")} /><button disabled={actionBusy === "announcement"}>{actionBusy === "announcement" ? copy("POSTING…", "တင်နေသည်…") : copy("POST UPDATE", "အပ်ဒိတ်တင်မည်")}</button></form>}
             <div className="announcement-list">{room.announcements.length ? room.announcements.map((announcement) => <article key={announcement.id}><p>{announcement.body}</p><small>{announcement.author} · {formatDateTime(announcement.createdAt, language)}</small></article>) : <p className="room-muted">{copy("No announcements yet. The host team will post any changes here.", "ကြေညာချက်မရှိသေးပါ။ အိမ်ရှင်အသင်းမှ ပြောင်းလဲမှုများကို ဤနေရာတွင် တင်ပါမည်။")}</p>}</div>
           </section>
 
