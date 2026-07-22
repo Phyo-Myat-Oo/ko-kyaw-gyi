@@ -175,11 +175,11 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Suspend and reactivate accounts with required reasons and audit history
 - `[x]` Manage teams with search, archive/restore safeguards, reasons, and audit history
 - `[x]` Manage matches with search, protected cancellation, participant notifications, and audit history
-- `[ ]` Manage venues
+- `[x]` Manage verified venues with exact coordinates, public visibility controls, and audit history
 - `[x]` Review reports
 - `[x]` Suspend abusive accounts
-- `[ ]` Manage township data
-- `[ ]` Manage venue data
+- `[x]` Manage MIMU township display metadata while preserving immutable PCodes and source attribution
+- `[x]` Manage venue data with create, edit, archive, restore, search, and filters
 - `[x]` View activity metrics
 - `[x]` View completed match metrics
 - `[x]` View cancellation metrics
@@ -222,7 +222,13 @@ Primary home-screen action: **Find a match near you.**
 
 ## Next Slice
 
-Build the next **Admin Dashboard** data-management slice:
+Complete the **Admin Dashboard** data-management slice:
 
 - `[x]` Add team and match moderation controls
-- `[ ]` Add venue and MIMU township-data management
+- `[x]` Add venue and MIMU township-data management
+
+Next, run an **MVP-wide hardening and release-readiness pass**:
+
+- `[ ]` Exercise every core workflow end to end in English and Myanmar
+- `[ ]` Verify responsive layouts and accessibility on desktop and mobile
+- `[ ]` Resolve remaining lint warnings and document production operations

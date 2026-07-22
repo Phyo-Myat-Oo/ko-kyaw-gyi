@@ -11,11 +11,13 @@ const InteractiveMatchMap = dynamic(() => import("@/components/interactive-match
 
 type Venue = {
   id: string;
+  locationId?: string;
   name: string;
   area: string;
   address: string;
   lat: number;
   lng: number;
+  courtType?: "indoor" | "outdoor";
 };
 
 type Match = {
@@ -178,12 +180,82 @@ type AdminMatchSummary = {
 
 type AdminEntityHistoryItem = {
   id: string;
-  action: "archive_team" | "restore_team" | "cancel_match";
+  action: string;
   reason: string;
   previousStatus: string;
   nextStatus: string;
+  metadata?: Record<string, unknown>;
   createdAt: string;
   moderatorName: string;
+};
+
+type AdminVenueSummary = {
+  id: string;
+  locationId: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  courtType: "indoor" | "outdoor";
+  contactPhone: string | null;
+  mapsUrl: string | null;
+  status: "active" | "archived";
+  verifiedAt: string;
+  createdAt: string;
+  archivedAt: string | null;
+  pcode: string;
+  region: string;
+  district: string;
+  township: string;
+  matchCount: number;
+  upcomingMatchCount: number;
+};
+
+type AdminLocationSummary = {
+  id: string;
+  pcode: string;
+  country: string;
+  region: string;
+  district: string;
+  township: string;
+  latitude: number;
+  longitude: number;
+  sourceName: string;
+  sourceDataset: string;
+  sourceUrl: string;
+  isActive: boolean;
+  adminNote: string | null;
+  updatedAt: string;
+  profileCount: number;
+  teamCount: number;
+  matchCount: number;
+  challengeCount: number;
+  activeVenueCount: number;
+};
+
+type AdminVenueForm = {
+  id: string;
+  locationId: string;
+  name: string;
+  address: string;
+  latitude: string;
+  longitude: string;
+  courtType: "indoor" | "outdoor";
+  contactPhone: string;
+  mapsUrl: string;
+  reason: string;
+};
+
+type AdminLocationForm = {
+  id: string;
+  pcode: string;
+  region: string;
+  district: string;
+  township: string;
+  latitude: string;
+  longitude: string;
+  adminNote: string;
+  reason: string;
 };
 
 type AdminEntitySearchResponse<T> = {
@@ -505,6 +577,31 @@ function createEmptyChallengeForm(): TeamChallengeForm {
   };
 }
 
+const emptyAdminVenueForm: AdminVenueForm = {
+  id: "",
+  locationId: "",
+  name: "",
+  address: "",
+  latitude: "",
+  longitude: "",
+  courtType: "indoor",
+  contactPhone: "",
+  mapsUrl: "",
+  reason: "",
+};
+
+const emptyAdminLocationForm: AdminLocationForm = {
+  id: "",
+  pcode: "",
+  region: "",
+  district: "",
+  township: "",
+  latitude: "",
+  longitude: "",
+  adminNote: "",
+  reason: "",
+};
+
 const positionOptions: PreferredPosition[] = ["Universal", "Goalkeeper", "Defender", "Winger", "Pivot"];
 const skillOptions: SkillLevel[] = ["Beginner", "Intermediate", "Competitive"];
 const TEAM_LOGO_CROP_FRAME_SIZE = 264;
@@ -750,7 +847,7 @@ const myanmarCopy: Record<string, string> = {
   "Arrive 15 minutes early. Bring a dark jersey and indoor shoes.": "၁၅ မိနစ်စောလာပါ။ အရောင်ရင့်ဂျာစီနှင့် မိုးလုံလေလုံဖိနပ် ယူလာပါ။",
 };
 
-const venues: Venue[] = [
+const fallbackVenues: Venue[] = [
   {
     id: "thuwunna",
     name: "Thuwunna Futsal Arena",
@@ -946,7 +1043,7 @@ export default function Home() {
   const [adminSuspensionDays, setAdminSuspensionDays] = useState<"1" | "7" | "30" | "indefinite">("7");
   const [adminActionBusy, setAdminActionBusy] = useState(false);
   const [adminActionError, setAdminActionError] = useState("");
-  const [adminManagementView, setAdminManagementView] = useState<"users" | "teams" | "matches">("users");
+  const [adminManagementView, setAdminManagementView] = useState<"users" | "teams" | "matches" | "venues" | "locations">("users");
   const [adminTeams, setAdminTeams] = useState<AdminTeamSummary[]>([]);
   const [adminTeamsTotal, setAdminTeamsTotal] = useState(0);
   const [adminTeamsLoading, setAdminTeamsLoading] = useState(false);
@@ -959,12 +1056,32 @@ export default function Home() {
   const [adminMatchesError, setAdminMatchesError] = useState("");
   const [adminMatchQuery, setAdminMatchQuery] = useState("");
   const [adminMatchStatus, setAdminMatchStatus] = useState<"all" | "active" | "completed" | "disputed" | "cancelled">("all");
-  const [selectedAdminEntity, setSelectedAdminEntity] = useState<{ type: "team" | "match"; id: string } | null>(null);
+  const [adminVenues, setAdminVenues] = useState<AdminVenueSummary[]>([]);
+  const [adminVenuesTotal, setAdminVenuesTotal] = useState(0);
+  const [adminVenuesLoading, setAdminVenuesLoading] = useState(false);
+  const [adminVenuesError, setAdminVenuesError] = useState("");
+  const [adminVenueQuery, setAdminVenueQuery] = useState("");
+  const [adminVenueStatus, setAdminVenueStatus] = useState<"all" | "active" | "archived">("all");
+  const [adminVenueForm, setAdminVenueForm] = useState<AdminVenueForm>(emptyAdminVenueForm);
+  const [adminVenueEditorOpen, setAdminVenueEditorOpen] = useState(false);
+  const [adminLocations, setAdminLocations] = useState<AdminLocationSummary[]>([]);
+  const [adminLocationsTotal, setAdminLocationsTotal] = useState(0);
+  const [adminLocationsLoading, setAdminLocationsLoading] = useState(false);
+  const [adminLocationsError, setAdminLocationsError] = useState("");
+  const [adminLocationQuery, setAdminLocationQuery] = useState("");
+  const [adminLocationStatus, setAdminLocationStatus] = useState<"all" | "active" | "inactive">("all");
+  const [adminLocationForm, setAdminLocationForm] = useState<AdminLocationForm>(emptyAdminLocationForm);
+  const [adminLocationEditorOpen, setAdminLocationEditorOpen] = useState(false);
+  const [adminDataEditorBusy, setAdminDataEditorBusy] = useState(false);
+  const [adminDataEditorError, setAdminDataEditorError] = useState("");
+  const [selectedAdminEntity, setSelectedAdminEntity] = useState<{ type: "team" | "match" | "venue" | "location"; id: string } | null>(null);
   const [adminEntityHistory, setAdminEntityHistory] = useState<AdminEntityHistoryItem[]>([]);
   const [adminEntityHistoryLoading, setAdminEntityHistoryLoading] = useState(false);
   const [adminEntityActionTarget, setAdminEntityActionTarget] = useState<
     | { type: "team"; entity: AdminTeamSummary; action: "archive" | "restore" }
     | { type: "match"; entity: AdminMatchSummary; action: "cancel" }
+    | { type: "venue"; entity: AdminVenueSummary; action: "archive" | "restore" }
+    | { type: "location"; entity: AdminLocationSummary; action: "deactivate" | "restore" }
     | null
   >(null);
   const [adminEntityReason, setAdminEntityReason] = useState("");
@@ -1004,6 +1121,7 @@ export default function Home() {
   const [profileError, setProfileError] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [locations, setLocations] = useState<LocationOption[]>([]);
+  const [venues, setVenues] = useState<Venue[]>(fallbackVenues);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamMemberships, setTeamMemberships] = useState<Record<string, TeamRole>>({});
@@ -1667,13 +1785,70 @@ export default function Home() {
     setAdminMatchesTotal(response.total);
   }
 
-  function openAdminManagementView(view: "users" | "teams" | "matches") {
+  async function loadAdminVenues(query = adminVenueQuery, status = adminVenueStatus, offset = 0, append = false) {
+    setAdminVenuesLoading(true);
+    setAdminVenuesError("");
+    const { data, error } = await supabase.rpc("rpc_admin_search_venues", {
+      p_query: query.trim() || null, p_status: status, p_limit: 50, p_offset: offset,
+    });
+    setAdminVenuesLoading(false);
+    if (error || !data) {
+      if (!append) setAdminVenues([]);
+      setAdminVenuesError(copy("Venues could not be loaded.", "ကွင်းများကို ဖွင့်မရပါ။"));
+      return;
+    }
+    const response = data as AdminEntitySearchResponse<AdminVenueSummary>;
+    setAdminVenues((current) => append ? [...current, ...response.items] : response.items);
+    setAdminVenuesTotal(response.total);
+  }
+
+  async function loadAdminLocations(query = adminLocationQuery, status = adminLocationStatus, offset = 0, append = false) {
+    setAdminLocationsLoading(true);
+    setAdminLocationsError("");
+    const { data, error } = await supabase.rpc("rpc_admin_search_locations", {
+      p_query: query.trim() || null, p_status: status, p_limit: 50, p_offset: offset,
+    });
+    setAdminLocationsLoading(false);
+    if (error || !data) {
+      if (!append) setAdminLocations([]);
+      setAdminLocationsError(copy("MIMU locations could not be loaded.", "MIMU တည်နေရာများကို ဖွင့်မရပါ။"));
+      return;
+    }
+    const response = data as AdminEntitySearchResponse<AdminLocationSummary>;
+    setAdminLocations((current) => append ? [...current, ...response.items] : response.items);
+    setAdminLocationsTotal(response.total);
+  }
+
+  async function loadVerifiedVenues() {
+    const { data } = await supabase
+      .from("venues")
+      .select("id,location_id,name,address,latitude,longitude,court_type,location:locations!venues_location_id_fkey(township)")
+      .order("name", { ascending: true });
+    if (!data?.length) {
+      setVenues(fallbackVenues);
+      return;
+    }
+    setVenues(data.map((row) => {
+      const locationValue = row.location as unknown;
+      const location = Array.isArray(locationValue) ? locationValue[0] as { township?: string } | undefined : locationValue as { township?: string } | null;
+      return {
+        id: String(row.id), locationId: String(row.location_id), name: String(row.name),
+        area: String(location?.township ?? "Yangon"), address: String(row.address),
+        lat: Number(row.latitude), lng: Number(row.longitude),
+        courtType: row.court_type === "outdoor" ? "outdoor" : "indoor",
+      } satisfies Venue;
+    }));
+  }
+
+  function openAdminManagementView(view: "users" | "teams" | "matches" | "venues" | "locations") {
     setAdminManagementView(view);
     setSelectedAdminEntity(null);
     setAdminEntityHistory([]);
     if (view === "users") void loadAdminUsers(adminUserQuery, adminUserStatus, 0, false);
     if (view === "teams") void loadAdminTeams(adminTeamQuery, adminTeamStatus, 0, false);
     if (view === "matches") void loadAdminMatches(adminMatchQuery, adminMatchStatus, 0, false);
+    if (view === "venues") void loadAdminVenues(adminVenueQuery, adminVenueStatus, 0, false);
+    if (view === "locations") void loadAdminLocations(adminLocationQuery, adminLocationStatus, 0, false);
   }
 
   function searchAdminTeams(event: FormEvent<HTMLFormElement>) {
@@ -1684,6 +1859,16 @@ export default function Home() {
   function searchAdminMatches(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void loadAdminMatches(adminMatchQuery, adminMatchStatus, 0, false);
+  }
+
+  function searchAdminVenues(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void loadAdminVenues(adminVenueQuery, adminVenueStatus, 0, false);
+  }
+
+  function searchAdminLocations(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void loadAdminLocations(adminLocationQuery, adminLocationStatus, 0, false);
   }
 
   function filterAdminTeams(status: "all" | "active" | "archived") {
@@ -1700,7 +1885,21 @@ export default function Home() {
     void loadAdminMatches(adminMatchQuery, status, 0, false);
   }
 
-  async function loadAdminEntityHistory(type: "team" | "match", id: string) {
+  function filterAdminVenues(status: "all" | "active" | "archived") {
+    setAdminVenueStatus(status);
+    setSelectedAdminEntity(null);
+    setAdminEntityHistory([]);
+    void loadAdminVenues(adminVenueQuery, status, 0, false);
+  }
+
+  function filterAdminLocations(status: "all" | "active" | "inactive") {
+    setAdminLocationStatus(status);
+    setSelectedAdminEntity(null);
+    setAdminEntityHistory([]);
+    void loadAdminLocations(adminLocationQuery, status, 0, false);
+  }
+
+  async function loadAdminEntityHistory(type: "team" | "match" | "venue" | "location", id: string) {
     if (selectedAdminEntity?.type === type && selectedAdminEntity.id === id) {
       setSelectedAdminEntity(null);
       setAdminEntityHistory([]);
@@ -1730,6 +1929,90 @@ export default function Home() {
     setAdminEntityActionError("");
   }
 
+  function openAdminVenueAction(entity: AdminVenueSummary) {
+    setAdminEntityActionTarget({ type: "venue", entity, action: entity.status === "archived" ? "restore" : "archive" });
+    setAdminEntityReason("");
+    setAdminEntityActionError("");
+  }
+
+  function openAdminLocationAction(entity: AdminLocationSummary) {
+    setAdminEntityActionTarget({ type: "location", entity, action: entity.isActive ? "deactivate" : "restore" });
+    setAdminEntityReason("");
+    setAdminEntityActionError("");
+  }
+
+  function openAdminVenueEditor(entity?: AdminVenueSummary) {
+    const fallbackLocation = locations.find((location) => location.region === "Yangon" && location.township === "Thingangyun") ?? locations[0];
+    setAdminVenueForm(entity ? {
+      id: entity.id, locationId: entity.locationId, name: entity.name, address: entity.address,
+      latitude: String(entity.latitude), longitude: String(entity.longitude), courtType: entity.courtType,
+      contactPhone: entity.contactPhone ?? "", mapsUrl: entity.mapsUrl ?? "", reason: "",
+    } : { ...emptyAdminVenueForm, locationId: fallbackLocation?.id ?? "", latitude: fallbackLocation ? String(fallbackLocation.latitude) : "", longitude: fallbackLocation ? String(fallbackLocation.longitude) : "" });
+    setAdminDataEditorError("");
+    setAdminVenueEditorOpen(true);
+  }
+
+  function openAdminLocationEditor(entity: AdminLocationSummary) {
+    setAdminLocationForm({
+      id: entity.id, pcode: entity.pcode, region: entity.region, district: entity.district,
+      township: entity.township, latitude: String(entity.latitude), longitude: String(entity.longitude),
+      adminNote: entity.adminNote ?? "", reason: "",
+    });
+    setAdminDataEditorError("");
+    setAdminLocationEditorOpen(true);
+  }
+
+  async function submitAdminVenue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (adminVenueForm.reason.trim().length < 10) {
+      setAdminDataEditorError(copy("Write at least 10 characters explaining this change.", "ပြောင်းလဲရသည့်အကြောင်းကို အနည်းဆုံး စာလုံး ၁၀ လုံး ရေးပါ။"));
+      return;
+    }
+    setAdminDataEditorBusy(true);
+    setAdminDataEditorError("");
+    const { error } = await supabase.rpc("rpc_admin_upsert_venue", {
+      p_venue_id: adminVenueForm.id || null, p_location_id: adminVenueForm.locationId,
+      p_name: adminVenueForm.name.trim(), p_address: adminVenueForm.address.trim(),
+      p_latitude: Number(adminVenueForm.latitude), p_longitude: Number(adminVenueForm.longitude),
+      p_court_type: adminVenueForm.courtType, p_contact_phone: adminVenueForm.contactPhone.trim() || null,
+      p_maps_url: adminVenueForm.mapsUrl.trim() || null, p_reason: adminVenueForm.reason.trim(),
+    });
+    setAdminDataEditorBusy(false);
+    if (error) {
+      setAdminDataEditorError(error.message.includes("duplicate_active_venue")
+        ? copy("An active venue with this name already exists in that township.", "ဤမြို့နယ်တွင် အမည်တူ လက်ရှိကွင်း ရှိပြီးသားဖြစ်သည်။")
+        : copy("The venue could not be saved. Check every required field.", "ကွင်းကို မသိမ်းနိုင်ပါ။ လိုအပ်သောအချက်များကို စစ်ဆေးပါ။"));
+      return;
+    }
+    setAdminVenueEditorOpen(false);
+    await Promise.all([loadAdminVenues(adminVenueQuery, adminVenueStatus, 0, false), loadVerifiedVenues()]);
+    notify(adminVenueForm.id ? copy("Venue updated and audited.", "ကွင်းအချက်အလက် ပြင်ပြီး မှတ်တမ်းတင်ထားပါပြီ။") : copy("Verified venue created and audited.", "အတည်ပြုကွင်း ဖန်တီးပြီး မှတ်တမ်းတင်ထားပါပြီ။"));
+  }
+
+  async function submitAdminLocation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (adminLocationForm.reason.trim().length < 10) {
+      setAdminDataEditorError(copy("Write at least 10 characters explaining this correction.", "ပြင်ဆင်ရသည့်အကြောင်းကို အနည်းဆုံး စာလုံး ၁၀ လုံး ရေးပါ။"));
+      return;
+    }
+    setAdminDataEditorBusy(true);
+    setAdminDataEditorError("");
+    const { error } = await supabase.rpc("rpc_admin_update_location", {
+      p_location_id: adminLocationForm.id, p_region: adminLocationForm.region.trim(),
+      p_district: adminLocationForm.district.trim(), p_township: adminLocationForm.township.trim(),
+      p_latitude: Number(adminLocationForm.latitude), p_longitude: Number(adminLocationForm.longitude),
+      p_admin_note: adminLocationForm.adminNote.trim() || null, p_reason: adminLocationForm.reason.trim(),
+    });
+    setAdminDataEditorBusy(false);
+    if (error) {
+      setAdminDataEditorError(copy("The MIMU location correction could not be saved.", "MIMU တည်နေရာပြင်ဆင်မှုကို မသိမ်းနိုင်ပါ။"));
+      return;
+    }
+    setAdminLocationEditorOpen(false);
+    await Promise.all([loadAdminLocations(adminLocationQuery, adminLocationStatus, 0, false), loadVerifiedVenues()]);
+    notify(copy("MIMU display metadata corrected; the PCode was preserved.", "MIMU ပြသအချက်အလက် ပြင်ပြီး PCode ကို မပြောင်းဘဲ ထားပါသည်။"));
+  }
+
   async function submitAdminEntityAction(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!adminEntityActionTarget || !user) return;
@@ -1741,16 +2024,31 @@ export default function Home() {
 
     setAdminEntityActionBusy(true);
     setAdminEntityActionError("");
-    const { error } = adminEntityActionTarget.type === "team"
-      ? await supabase.rpc("rpc_admin_set_team_status", {
+    let error: { message: string } | null = null;
+    if (adminEntityActionTarget.type === "team") {
+      ({ error } = await supabase.rpc("rpc_admin_set_team_status", {
         p_team_id: adminEntityActionTarget.entity.id,
         p_action: adminEntityActionTarget.action,
         p_reason: reason,
-      })
-      : await supabase.rpc("rpc_admin_cancel_match", {
+      }));
+    } else if (adminEntityActionTarget.type === "match") {
+      ({ error } = await supabase.rpc("rpc_admin_cancel_match", {
         p_match_id: adminEntityActionTarget.entity.id,
         p_reason: reason,
-      });
+      }));
+    } else if (adminEntityActionTarget.type === "venue") {
+      ({ error } = await supabase.rpc("rpc_admin_set_venue_status", {
+        p_venue_id: adminEntityActionTarget.entity.id,
+        p_action: adminEntityActionTarget.action,
+        p_reason: reason,
+      }));
+    } else {
+      ({ error } = await supabase.rpc("rpc_admin_set_location_status", {
+        p_location_id: adminEntityActionTarget.entity.id,
+        p_action: adminEntityActionTarget.action,
+        p_reason: reason,
+      }));
+    }
     setAdminEntityActionBusy(false);
 
     if (error) {
@@ -1761,6 +2059,10 @@ export default function Home() {
           ? copy("Resolve or withdraw this team's active challenges first.", "ဤအသင်း၏ လက်ရှိစိန်ခေါ်မှုများကို အရင်ဖြေရှင်း သို့မဟုတ် ပြန်ရုပ်သိမ်းပါ။")
           : message.includes("match_not_moderatable")
             ? copy("Only open or scheduled matches can be cancelled.", "ဖွင့်ထား သို့မဟုတ် စီစဉ်ထားသောပွဲများကိုသာ ဖျက်သိမ်းနိုင်ပါသည်။")
+            : message.includes("location_has_dependencies")
+              ? copy("This township is still used by a profile, team, match, challenge, or active venue.", "ဤမြို့နယ်ကို ကိုယ်ရေးအချက်အလက်၊ အသင်း၊ ပွဲ၊ စိန်ခေါ်မှု သို့မဟုတ် လက်ရှိကွင်းက အသုံးပြုနေဆဲဖြစ်သည်။")
+              : message.includes("duplicate_active_venue")
+                ? copy("An active venue with this name already exists in the township.", "ဤမြို့နယ်တွင် အမည်တူ လက်ရှိကွင်း ရှိပြီးသားဖြစ်သည်။")
             : copy("The moderation action could not be saved.", "စီမံအရေးယူမှုကို မသိမ်းနိုင်ပါ။"));
       return;
     }
@@ -1777,19 +2079,25 @@ export default function Home() {
       notify(target.action === "archive"
         ? copy("Team archived and added to the audit history.", "အသင်းကို သိမ်းဆည်းထားပြီး မှတ်တမ်းတွင် ထည့်ထားပါပြီ။")
         : copy("Team restored and added to the audit history.", "အသင်းကို ပြန်ဖွင့်ပြီး မှတ်တမ်းတွင် ထည့်ထားပါပြီ။"));
-    } else {
+    } else if (target.type === "match") {
       setMatches((current) => current.filter((match) => match.id !== target.entity.id));
       await loadAdminMatches(adminMatchQuery, adminMatchStatus, 0, false);
       notify(copy("Match cancelled, participants notified, and the action audited.", "ပွဲဖျက်သိမ်းပြီး ပါဝင်သူများကို အသိပေးကာ မှတ်တမ်းတင်ထားပါပြီ။"));
+    } else if (target.type === "venue") {
+      await Promise.all([loadAdminVenues(adminVenueQuery, adminVenueStatus, 0, false), loadVerifiedVenues()]);
+      notify(target.action === "archive" ? copy("Venue archived and audited.", "ကွင်းကို သိမ်းဆည်းပြီး မှတ်တမ်းတင်ထားပါပြီ။") : copy("Venue restored and audited.", "ကွင်းကို ပြန်ဖွင့်ပြီး မှတ်တမ်းတင်ထားပါပြီ။"));
+    } else {
+      await loadAdminLocations(adminLocationQuery, adminLocationStatus, 0, false);
+      notify(target.action === "deactivate" ? copy("Unused MIMU location deactivated and audited.", "အသုံးမပြုသော MIMU တည်နေရာကို ပိတ်ပြီး မှတ်တမ်းတင်ထားပါပြီ။") : copy("MIMU location restored and audited.", "MIMU တည်နေရာကို ပြန်ဖွင့်ပြီး မှတ်တမ်းတင်ထားပါပြီ။"));
     }
   }
 
-  function renderAdminEntityHistory(type: "team" | "match", id: string) {
+  function renderAdminEntityHistory(type: "team" | "match" | "venue" | "location", id: string) {
     if (selectedAdminEntity?.type !== type || selectedAdminEntity.id !== id) return null;
     return <div className="admin-audit-history admin-entity-history">
       <div className="admin-audit-heading"><span>{copy("APPEND-ONLY AUDIT HISTORY", "ပြင်ဖျက်မရသော အရေးယူမှုမှတ်တမ်း")}</span><b>{adminEntityHistory.length}</b></div>
       {adminEntityHistoryLoading ? <p>{copy("Loading history…", "မှတ်တမ်း ဖွင့်နေသည်…")}</p> : adminEntityHistory.length === 0 ? <p>{copy("No admin actions recorded for this item.", "ဤအရာအတွက် အက်ဒမင်အရေးယူမှုမှတ်တမ်း မရှိပါ။")}</p> : <div>{adminEntityHistory.map((history) => <article key={history.id}>
-        <span className={`admin-audit-action ${history.action}`}>{history.action === "archive_team" ? copy("TEAM ARCHIVED", "အသင်း သိမ်းဆည်း") : history.action === "restore_team" ? copy("TEAM RESTORED", "အသင်း ပြန်ဖွင့်") : copy("MATCH CANCELLED", "ပွဲ ဖျက်သိမ်း")}</span>
+        <span className={`admin-audit-action ${history.action}`}>{history.action === "archive_team" ? copy("TEAM ARCHIVED", "အသင်း သိမ်းဆည်း") : history.action === "restore_team" ? copy("TEAM RESTORED", "အသင်း ပြန်ဖွင့်") : history.action === "cancel_match" ? copy("MATCH CANCELLED", "ပွဲ ဖျက်သိမ်း") : history.action === "create_venue" ? copy("VENUE CREATED", "ကွင်း ဖန်တီး") : history.action === "update_venue" ? copy("VENUE UPDATED", "ကွင်း ပြင်ဆင်") : history.action === "archive_venue" ? copy("VENUE ARCHIVED", "ကွင်း သိမ်းဆည်း") : history.action === "restore_venue" ? copy("VENUE RESTORED", "ကွင်း ပြန်ဖွင့်") : history.action === "update_location" ? copy("LOCATION CORRECTED", "တည်နေရာ ပြင်ဆင်") : history.action === "deactivate_location" ? copy("LOCATION DEACTIVATED", "တည်နေရာ ပိတ်") : copy("LOCATION RESTORED", "တည်နေရာ ပြန်ဖွင့်")}</span>
         <div><b>{history.reason}</b><small>{history.previousStatus.toUpperCase()} → {history.nextStatus.toUpperCase()} · {history.moderatorName} · {new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Yangon" }).format(new Date(history.createdAt))}</small></div>
       </article>)}</div>}
     </div>;
@@ -1802,6 +2110,14 @@ export default function Home() {
       setAdminOverviewError("");
       setAdminUsers([]);
       setAdminUsersTotal(0);
+      setAdminTeams([]);
+      setAdminTeamsTotal(0);
+      setAdminMatches([]);
+      setAdminMatchesTotal(0);
+      setAdminVenues([]);
+      setAdminVenuesTotal(0);
+      setAdminLocations([]);
+      setAdminLocationsTotal(0);
       setSelectedAdminUserId(null);
       setAdminUserHistory([]);
       return;
@@ -1831,6 +2147,7 @@ export default function Home() {
       const { data } = await supabase
         .from("locations")
         .select("id,region,district,township,pcode,latitude,longitude")
+        .eq("is_active", true)
         .order("region", { ascending: true })
         .order("district", { ascending: true })
         .order("township", { ascending: true });
@@ -1911,8 +2228,10 @@ export default function Home() {
           timeZone: "Asia/Yangon",
         }).format(startsAt);
         const normalizedArea = String(row.area ?? "Thingangyun");
-        const venueId = normalizedArea === "Hlaing" ? "hlaing" : normalizedArea === "Sanchaung" ? "sanchaung" : "thuwunna";
-        const mappedVenue = venues.find((venue) => venue.id === venueId) ?? venues[0];
+        const mappedVenue = venues.find((venue) => venue.name.toLowerCase() === String(row.venue).trim().toLowerCase())
+          ?? venues.find((venue) => venue.area === normalizedArea)
+          ?? venues[0];
+        const venueId = mappedVenue.id;
         const teamName = team?.name ?? (language === "MM" ? "ဒေသခံအသင်း" : "Local team");
         const playerSlots = Number(row.open_player_slots ?? 0);
         const teamSlots = Number(row.open_team_slots ?? 0);
@@ -1966,6 +2285,7 @@ export default function Home() {
     }
 
     loadLocations();
+    void loadVerifiedVenues();
     loadMatches();
     const handleMatchesChanged = () => {
       setMatchesLoading(true);
@@ -3306,7 +3626,9 @@ export default function Home() {
 
     const team = managedTeams.find((item) => item.id === matchForm.home_team_id);
     const location = locations.find((item) => item.id === matchForm.location_id);
-    const venueId = location?.township === "Hlaing" ? "hlaing" : location?.township === "Sanchaung" ? "sanchaung" : "thuwunna";
+    const venueId = venues.find((venue) => venue.name.toLowerCase() === matchForm.venue.trim().toLowerCase())?.id
+      ?? venues.find((venue) => venue.area === location?.township)?.id
+      ?? venues[0].id;
     const formattedDate = new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
       weekday: "short", month: "short", day: "numeric", timeZone: "Asia/Yangon",
     }).format(startsAt);
@@ -3942,6 +4264,8 @@ export default function Home() {
             <button className={adminManagementView === "users" ? "active" : ""} onClick={() => openAdminManagementView("users")}><span>01</span>{copy("USERS", "အသုံးပြုသူ")}</button>
             <button className={adminManagementView === "teams" ? "active" : ""} onClick={() => openAdminManagementView("teams")}><span>02</span>{copy("TEAMS", "အသင်း")}</button>
             <button className={adminManagementView === "matches" ? "active" : ""} onClick={() => openAdminManagementView("matches")}><span>03</span>{copy("MATCHES", "ပွဲ")}</button>
+            <button className={adminManagementView === "venues" ? "active" : ""} onClick={() => openAdminManagementView("venues")}><span>04</span>{copy("VENUES", "ကွင်း")}</button>
+            <button className={adminManagementView === "locations" ? "active" : ""} onClick={() => openAdminManagementView("locations")}><span>05</span>{copy("MIMU DATA", "MIMU ဒေတာ")}</button>
           </nav>
 
           {adminManagementView === "users" && <section className="admin-user-manager">
@@ -4078,6 +4402,44 @@ export default function Home() {
             {adminMatches.length < adminMatchesTotal && <button className="admin-load-more" disabled={adminMatchesLoading} onClick={() => loadAdminMatches(adminMatchQuery, adminMatchStatus, adminMatches.length, true)}>{copy("LOAD MORE MATCHES", "နောက်ထပ်ပွဲများ ဖွင့်မည်")}</button>}
           </section>}
 
+          {adminManagementView === "venues" && <section className="admin-user-manager admin-entity-manager admin-data-manager">
+            <div className="admin-user-heading"><div><span>{copy("VERIFIED VENUE DIRECTORY", "အတည်ပြုကွင်း စာရင်း")}</span><h2>{copy("MANAGE FUTSAL VENUES", "ဖူဆယ်ကွင်းများ စီမံရန်")}</h2><p>{copy("Create verified venues with exact map coordinates. Archived venues disappear from public suggestions while historical matches remain unchanged.", "တိကျသော မြေပုံကိုဩဒိနိတ်ဖြင့် အတည်ပြုကွင်း ဖန်တီးပါ။ သိမ်းဆည်းထားသောကွင်းများသည် အများသုံးအကြံပြုချက်မှ ပျောက်သော်လည်း ပွဲမှတ်တမ်းဟောင်းများ မပြောင်းပါ။")}</p></div><div className="admin-heading-action"><b>{adminVenuesTotal}</b><button onClick={() => openAdminVenueEditor()}>{copy("+ ADD VENUE", "+ ကွင်းထည့်မည်")}</button></div></div>
+            <form className="admin-user-search" onSubmit={searchAdminVenues}><label><span>{copy("VENUE, ADDRESS, TOWNSHIP, OR PCODE", "ကွင်း၊ လိပ်စာ၊ မြို့နယ် သို့မဟုတ် PCode")}</span><input type="search" maxLength={100} value={adminVenueQuery} onChange={(event) => setAdminVenueQuery(event.target.value)} placeholder={copy("Search verified venues…", "အတည်ပြုကွင်း ရှာရန်…")} /></label><button type="submit" disabled={adminVenuesLoading}>{copy("SEARCH →", "ရှာမည် →")}</button></form>
+            <div className="admin-user-filters">{(["all", "active", "archived"] as const).map((status) => <button key={status} className={adminVenueStatus === status ? "active" : ""} onClick={() => filterAdminVenues(status)}>{status === "all" ? copy("ALL VENUES", "ကွင်းအားလုံး") : status === "active" ? copy("ACTIVE", "အသုံးပြုနိုင်") : copy("ARCHIVED", "သိမ်းဆည်းထား")}</button>)}</div>
+            {adminVenuesError && <div className="admin-error">{adminVenuesError}</div>}
+            {adminVenuesLoading && adminVenues.length === 0 && <div className="admin-user-empty">{copy("Loading venues…", "ကွင်းများ ဖွင့်နေသည်…")}</div>}
+            {!adminVenuesLoading && adminVenues.length === 0 && !adminVenuesError && <div className="admin-user-empty"><b>{copy("NO VENUES FOUND", "ကွင်း မတွေ့ပါ")}</b><span>{copy("Create a verified venue or try another search.", "အတည်ပြုကွင်း ဖန်တီးပါ သို့မဟုတ် အခြားစကားလုံးဖြင့် ရှာပါ။")}</span></div>}
+            <div className="admin-entity-list admin-data-list">{adminVenues.map((venue) => <article className={`admin-entity-card venue ${venue.status}`} key={venue.id}>
+              <header><div className="admin-data-marker">⌖</div><div><div className="admin-user-title"><h3>{venue.name}</h3><span className={`admin-badge ${venue.status === "active" ? "active" : "suspended"}`}>{venue.status === "active" ? copy("VERIFIED", "အတည်ပြု") : copy("ARCHIVED", "သိမ်းဆည်း")}</span></div><p>{venue.address}</p><small>{venue.region} · {venue.district} · {venue.township} · {venue.pcode}</small></div></header>
+              <div className="admin-user-stats"><div><b>{venue.courtType === "indoor" ? copy("Indoor", "မိုးလုံလေလုံ") : copy("Outdoor", "ပြင်ပ")}</b><span>{copy("COURT", "ကွင်းပုံစံ")}</span></div><div><b>{venue.matchCount}</b><span>{copy("MATCHES", "ပွဲ")}</span></div><div><b>{venue.upcomingMatchCount}</b><span>{copy("UPCOMING", "လာမည့်")}</span></div><div><b>{Number(venue.latitude).toFixed(4)}</b><span>LAT</span></div><div><b>{Number(venue.longitude).toFixed(4)}</b><span>LNG</span></div></div>
+              <div className="admin-data-meta"><span>{copy("CONTACT", "ဆက်သွယ်ရန်")}: {venue.contactPhone ?? "—"}</span><span>{copy("VERIFIED", "အတည်ပြုချိန်")}: {new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(venue.verifiedAt))}</span></div>
+              <div className="admin-user-actions three"><button onClick={() => openAdminVenueEditor(venue)}>{copy("EDIT DETAILS", "အချက်အလက်ပြင်မည်")}</button><button onClick={() => loadAdminEntityHistory("venue", venue.id)}>{selectedAdminEntity?.type === "venue" && selectedAdminEntity.id === venue.id ? copy("HIDE HISTORY", "မှတ်တမ်းပိတ်မည်") : copy("AUDIT HISTORY", "မှတ်တမ်း")}</button><button className={venue.status === "archived" ? "reactivate" : "danger"} onClick={() => openAdminVenueAction(venue)}>{venue.status === "archived" ? copy("RESTORE", "ပြန်ဖွင့်မည်") : copy("ARCHIVE", "သိမ်းဆည်းမည်")}</button></div>
+              {renderAdminEntityHistory("venue", venue.id)}
+            </article>)}</div>
+            {adminVenues.length < adminVenuesTotal && <button className="admin-load-more" disabled={adminVenuesLoading} onClick={() => loadAdminVenues(adminVenueQuery, adminVenueStatus, adminVenues.length, true)}>{copy("LOAD MORE VENUES", "နောက်ထပ်ကွင်းများ ဖွင့်မည်")}</button>}
+          </section>}
+
+          {adminManagementView === "locations" && <section className="admin-user-manager admin-entity-manager admin-data-manager">
+            <div className="admin-user-heading"><div><span>{copy("MIMU V9.4 TOWNSHIP METADATA", "MIMU V9.4 မြို့နယ်ဒေတာ")}</span><h2>{copy("CONTROL LOCATION DATA", "တည်နေရာဒေတာ စီမံရန်")}</h2><p>{copy("PCodes and source attribution are immutable. Correct display names or centroid coordinates with a reason; only completely unused records can be deactivated.", "PCode နှင့် မူရင်းရင်းမြစ်ကို မပြောင်းနိုင်ပါ။ အကြောင်းပြချက်ဖြင့် ပြသအမည် သို့မဟုတ် အလယ်မှတ်ကိုဩဒိနိတ်ကို ပြင်နိုင်ပြီး လုံးဝအသုံးမပြုသောမှတ်တမ်းကိုသာ ပိတ်နိုင်သည်။")}</p></div><b>{adminLocationsTotal}</b></div>
+            <form className="admin-user-search" onSubmit={searchAdminLocations}><label><span>{copy("PCODE, REGION, DISTRICT, OR TOWNSHIP", "PCode၊ တိုင်း/ပြည်နယ်၊ ခရိုင် သို့မဟုတ် မြို့နယ်")}</span><input type="search" maxLength={100} value={adminLocationQuery} onChange={(event) => setAdminLocationQuery(event.target.value)} placeholder={copy("Search 330 MIMU records…", "MIMU မှတ်တမ်း ၃၃၀ တွင် ရှာရန်…")} /></label><button type="submit" disabled={adminLocationsLoading}>{copy("SEARCH →", "ရှာမည် →")}</button></form>
+            <div className="admin-user-filters">{(["all", "active", "inactive"] as const).map((status) => <button key={status} className={adminLocationStatus === status ? "active" : ""} onClick={() => filterAdminLocations(status)}>{status === "all" ? copy("ALL LOCATIONS", "တည်နေရာအားလုံး") : status === "active" ? copy("ACTIVE", "အသုံးပြုနိုင်") : copy("INACTIVE", "ပိတ်ထား")}</button>)}</div>
+            {adminLocationsError && <div className="admin-error">{adminLocationsError}</div>}
+            {adminLocationsLoading && adminLocations.length === 0 && <div className="admin-user-empty">{copy("Loading MIMU locations…", "MIMU တည်နေရာများ ဖွင့်နေသည်…")}</div>}
+            {!adminLocationsLoading && adminLocations.length === 0 && !adminLocationsError && <div className="admin-user-empty"><b>{copy("NO LOCATIONS FOUND", "တည်နေရာ မတွေ့ပါ")}</b><span>{copy("Try another PCode or place name.", "အခြား PCode သို့မဟုတ် နေရာအမည်ဖြင့် ရှာပါ။")}</span></div>}
+            <div className="admin-entity-list admin-data-list location-list">{adminLocations.map((location) => {
+              const dependencyCount = location.profileCount + location.teamCount + location.matchCount + location.challengeCount + location.activeVenueCount;
+              return <article className={`admin-entity-card location ${location.isActive ? "active" : "archived"}`} key={location.id}>
+                <header><div className="admin-location-code">{location.pcode}</div><div><div className="admin-user-title"><h3>{location.township}</h3><span className={`admin-badge ${location.isActive ? "active" : "suspended"}`}>{location.isActive ? copy("ACTIVE", "အသုံးပြုနိုင်") : copy("INACTIVE", "ပိတ်ထား")}</span></div><p>{location.region} · {location.district}</p><small>{location.sourceDataset}</small></div></header>
+                <div className="admin-user-stats"><div><b>{location.profileCount}</b><span>{copy("PROFILES", "ကိုယ်ရေး")}</span></div><div><b>{location.teamCount}</b><span>{copy("TEAMS", "အသင်း")}</span></div><div><b>{location.matchCount}</b><span>{copy("MATCHES", "ပွဲ")}</span></div><div><b>{location.activeVenueCount}</b><span>{copy("VENUES", "ကွင်း")}</span></div><div><b>{dependencyCount}</b><span>{copy("REFERENCES", "ချိတ်ဆက်မှု")}</span></div></div>
+                <div className="admin-data-meta"><span>{Number(location.latitude).toFixed(6)}, {Number(location.longitude).toFixed(6)}</span><span>{location.adminNote ?? copy("No administrator note", "အက်ဒမင်မှတ်ချက် မရှိ")}</span></div>
+                {location.isActive && dependencyCount > 0 && <div className="admin-entity-warning">{copy("Protected from deactivation because app records reference this township.", "အက်ပ်မှတ်တမ်းများက ဤမြို့နယ်ကို ချိတ်ဆက်ထားသောကြောင့် ပိတ်မရပါ။")}</div>}
+                <div className="admin-user-actions three"><button onClick={() => openAdminLocationEditor(location)}>{copy("CORRECT METADATA", "ဒေတာပြင်မည်")}</button><button onClick={() => loadAdminEntityHistory("location", location.id)}>{selectedAdminEntity?.type === "location" && selectedAdminEntity.id === location.id ? copy("HIDE HISTORY", "မှတ်တမ်းပိတ်မည်") : copy("AUDIT HISTORY", "မှတ်တမ်း")}</button><button className={location.isActive ? "danger" : "reactivate"} disabled={location.isActive && dependencyCount > 0} onClick={() => openAdminLocationAction(location)}>{location.isActive ? copy("DEACTIVATE", "ပိတ်မည်") : copy("RESTORE", "ပြန်ဖွင့်မည်")}</button></div>
+                {renderAdminEntityHistory("location", location.id)}
+              </article>;
+            })}</div>
+            {adminLocations.length < adminLocationsTotal && <button className="admin-load-more" disabled={adminLocationsLoading} onClick={() => loadAdminLocations(adminLocationQuery, adminLocationStatus, adminLocations.length, true)}>{copy("LOAD MORE LOCATIONS", "နောက်ထပ်တည်နေရာများ ဖွင့်မည်")}</button>}
+          </section>}
+
           <div className="admin-overview-grid">
             <article className="admin-panel">
               <header><span>{copy("30-DAY PULSE", "ရက် ၃၀ အခြေအနေ")}</span><b>30</b></header>
@@ -4149,16 +4511,54 @@ export default function Home() {
             </section>
           </div>}
 
+          {adminVenueEditorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={() => !adminDataEditorBusy && setAdminVenueEditorOpen(false)}>
+            <section className="admin-action-modal admin-data-editor" role="dialog" aria-modal="true" aria-labelledby="admin-venue-editor-title" onMouseDown={(event) => event.stopPropagation()}>
+              <button className="modal-close" type="button" disabled={adminDataEditorBusy} onClick={() => setAdminVenueEditorOpen(false)} aria-label={copy("Close venue editor", "ကွင်းပြင်ဆင်မှု ပိတ်မည်")}>×</button>
+              <span className="section-kicker">{adminVenueForm.id ? copy("EDIT VERIFIED VENUE", "အတည်ပြုကွင်း ပြင်ရန်") : copy("NEW VERIFIED VENUE", "အတည်ပြုကွင်းအသစ်")}</span>
+              <h2 id="admin-venue-editor-title">{adminVenueForm.id ? adminVenueForm.name : copy("Add a futsal venue", "ဖူဆယ်ကွင်း ထည့်ရန်")}</h2>
+              <p>{copy("Use the venue's exact map pin, not only the township centroid.", "မြို့နယ်အလယ်မှတ်သာမက ကွင်း၏ တိကျသောမြေပုံနေရာကို အသုံးပြုပါ။")}</p>
+              <form onSubmit={submitAdminVenue}>
+                <label>{copy("MIMU TOWNSHIP", "MIMU မြို့နယ်")}<select required value={adminVenueForm.locationId} onChange={(event) => { const location = locations.find((item) => item.id === event.target.value); setAdminVenueForm((current) => ({ ...current, locationId: event.target.value, latitude: location ? String(location.latitude) : current.latitude, longitude: location ? String(location.longitude) : current.longitude })); }}><option value="">{copy("Choose a township", "မြို့နယ်ရွေးပါ")}</option>{locations.map((location) => <option key={location.id} value={location.id}>{location.region} · {location.district} · {location.township} · {location.pcode}</option>)}</select></label>
+                <div className="admin-editor-grid"><label>{copy("VENUE NAME", "ကွင်းအမည်")}<input required minLength={2} maxLength={120} value={adminVenueForm.name} onChange={(event) => setAdminVenueForm((current) => ({ ...current, name: event.target.value }))} /></label><label>{copy("COURT TYPE", "ကွင်းပုံစံ")}<select value={adminVenueForm.courtType} onChange={(event) => setAdminVenueForm((current) => ({ ...current, courtType: event.target.value as "indoor" | "outdoor" }))}><option value="indoor">{copy("Indoor", "မိုးလုံလေလုံ")}</option><option value="outdoor">{copy("Outdoor", "ပြင်ပ")}</option></select></label></div>
+                <label>{copy("FULL ADDRESS", "လိပ်စာအပြည့်အစုံ")}<textarea required minLength={5} maxLength={300} value={adminVenueForm.address} onChange={(event) => setAdminVenueForm((current) => ({ ...current, address: event.target.value }))} /></label>
+                <div className="admin-editor-grid"><label>{copy("LATITUDE", "လတ္တီကျု")}<input type="number" step="any" min={-90} max={90} required value={adminVenueForm.latitude} onChange={(event) => setAdminVenueForm((current) => ({ ...current, latitude: event.target.value }))} /></label><label>{copy("LONGITUDE", "လောင်ဂျီကျု")}<input type="number" step="any" min={-180} max={180} required value={adminVenueForm.longitude} onChange={(event) => setAdminVenueForm((current) => ({ ...current, longitude: event.target.value }))} /></label></div>
+                <div className="admin-editor-grid"><label>{copy("CONTACT PHONE (OPTIONAL)", "ဆက်သွယ်ရန်ဖုန်း (မဖြစ်မနေမဟုတ်)")}<input maxLength={30} value={adminVenueForm.contactPhone} onChange={(event) => setAdminVenueForm((current) => ({ ...current, contactPhone: event.target.value }))} /></label><label>{copy("MAPS URL (OPTIONAL)", "မြေပုံလင့်ခ် (မဖြစ်မနေမဟုတ်)")}<input type="url" maxLength={500} value={adminVenueForm.mapsUrl} onChange={(event) => setAdminVenueForm((current) => ({ ...current, mapsUrl: event.target.value }))} /></label></div>
+                <label>{copy("REQUIRED AUDIT REASON", "လိုအပ်သော မှတ်တမ်းအကြောင်းပြချက်")}<textarea required minLength={10} maxLength={1000} value={adminVenueForm.reason} onChange={(event) => setAdminVenueForm((current) => ({ ...current, reason: event.target.value }))} placeholder={copy("Explain how this venue was verified or why it changed…", "ဤကွင်းကို မည်သို့အတည်ပြုခဲ့သည် သို့မဟုတ် ဘာကြောင့်ပြင်ရသည်ကို ရေးပါ…")} /><small>{adminVenueForm.reason.trim().length}/1000 · {copy("minimum 10 characters", "အနည်းဆုံး စာလုံး ၁၀ လုံး")}</small></label>
+                {adminDataEditorError && <div className="admin-error" role="alert">{adminDataEditorError}</div>}
+                <button type="submit" disabled={adminDataEditorBusy}>{adminDataEditorBusy ? copy("SAVING…", "သိမ်းနေသည်…") : adminVenueForm.id ? copy("SAVE VERIFIED VENUE", "အတည်ပြုကွင်း သိမ်းမည်") : copy("CREATE VERIFIED VENUE", "အတည်ပြုကွင်း ဖန်တီးမည်")}</button>
+              </form>
+            </section>
+          </div>}
+
+          {adminLocationEditorOpen && <div className="modal-backdrop" role="presentation" onMouseDown={() => !adminDataEditorBusy && setAdminLocationEditorOpen(false)}>
+            <section className="admin-action-modal admin-data-editor" role="dialog" aria-modal="true" aria-labelledby="admin-location-editor-title" onMouseDown={(event) => event.stopPropagation()}>
+              <button className="modal-close" type="button" disabled={adminDataEditorBusy} onClick={() => setAdminLocationEditorOpen(false)} aria-label={copy("Close location editor", "တည်နေရာပြင်ဆင်မှု ပိတ်မည်")}>×</button>
+              <span className="section-kicker">{copy("CORRECT MIMU DISPLAY METADATA", "MIMU ပြသဒေတာ ပြင်ရန်")}</span>
+              <h2 id="admin-location-editor-title">{adminLocationForm.township}</h2>
+              <p>{copy("The authoritative PCode and source attribution are locked. Every correction is permanently audited.", "မူရင်း PCode နှင့် ရင်းမြစ်ကို ပြင်မရပါ။ ပြင်ဆင်မှုတိုင်းကို အမြဲတမ်း မှတ်တမ်းတင်ထားမည်။")}</p>
+              <form onSubmit={submitAdminLocation}>
+                <label>{copy("IMMUTABLE MIMU PCODE", "မပြောင်းနိုင်သော MIMU PCode")}<input value={adminLocationForm.pcode} readOnly /></label>
+                <div className="admin-editor-grid"><label>{copy("STATE / REGION", "တိုင်း / ပြည်နယ်")}<input required minLength={2} maxLength={100} value={adminLocationForm.region} onChange={(event) => setAdminLocationForm((current) => ({ ...current, region: event.target.value }))} /></label><label>{copy("DISTRICT / CITY", "ခရိုင် / မြို့")}<input required minLength={2} maxLength={100} value={adminLocationForm.district} onChange={(event) => setAdminLocationForm((current) => ({ ...current, district: event.target.value }))} /></label></div>
+                <label>{copy("TOWNSHIP", "မြို့နယ်")}<input required minLength={2} maxLength={100} value={adminLocationForm.township} onChange={(event) => setAdminLocationForm((current) => ({ ...current, township: event.target.value }))} /></label>
+                <div className="admin-editor-grid"><label>{copy("CENTROID LATITUDE", "အလယ်မှတ် လတ္တီကျု")}<input type="number" step="any" min={-90} max={90} required value={adminLocationForm.latitude} onChange={(event) => setAdminLocationForm((current) => ({ ...current, latitude: event.target.value }))} /></label><label>{copy("CENTROID LONGITUDE", "အလယ်မှတ် လောင်ဂျီကျု")}<input type="number" step="any" min={-180} max={180} required value={adminLocationForm.longitude} onChange={(event) => setAdminLocationForm((current) => ({ ...current, longitude: event.target.value }))} /></label></div>
+                <label>{copy("ADMIN NOTE (OPTIONAL)", "အက်ဒမင်မှတ်ချက် (မဖြစ်မနေမဟုတ်)")}<textarea maxLength={500} value={adminLocationForm.adminNote} onChange={(event) => setAdminLocationForm((current) => ({ ...current, adminNote: event.target.value }))} placeholder={copy("Document a local spelling or centroid correction…", "ဒေသအမည်စာလုံးပေါင်း သို့မဟုတ် အလယ်မှတ်ပြင်ဆင်မှုကို မှတ်တမ်းတင်ပါ…")} /></label>
+                <label>{copy("REQUIRED AUDIT REASON", "လိုအပ်သော မှတ်တမ်းအကြောင်းပြချက်")}<textarea required minLength={10} maxLength={1000} value={adminLocationForm.reason} onChange={(event) => setAdminLocationForm((current) => ({ ...current, reason: event.target.value }))} placeholder={copy("State the evidence for this correction…", "ဤပြင်ဆင်မှုအတွက် အထောက်အထားကို ရေးပါ…")} /><small>{adminLocationForm.reason.trim().length}/1000 · {copy("minimum 10 characters", "အနည်းဆုံး စာလုံး ၁၀ လုံး")}</small></label>
+                {adminDataEditorError && <div className="admin-error" role="alert">{adminDataEditorError}</div>}
+                <button type="submit" disabled={adminDataEditorBusy}>{adminDataEditorBusy ? copy("SAVING…", "သိမ်းနေသည်…") : copy("SAVE MIMU CORRECTION", "MIMU ပြင်ဆင်မှု သိမ်းမည်")}</button>
+              </form>
+            </section>
+          </div>}
+
           {adminEntityActionTarget && <div className="modal-backdrop" role="presentation" onMouseDown={() => !adminEntityActionBusy && setAdminEntityActionTarget(null)}>
             <section className="admin-action-modal" role="dialog" aria-modal="true" aria-labelledby="admin-entity-action-title" onMouseDown={(event) => event.stopPropagation()}>
               <button className="modal-close" type="button" disabled={adminEntityActionBusy} onClick={() => setAdminEntityActionTarget(null)} aria-label={copy("Close moderation action", "စီမံအရေးယူမှု ပိတ်မည်")}>×</button>
-              <span className="section-kicker">{adminEntityActionTarget.type === "match" ? copy("CANCEL MATCH", "ပွဲ ဖျက်သိမ်းရန်") : adminEntityActionTarget.action === "archive" ? copy("ARCHIVE TEAM", "အသင်း သိမ်းဆည်းရန်") : copy("RESTORE TEAM", "အသင်း ပြန်ဖွင့်ရန်")}</span>
-              <h2 id="admin-entity-action-title">{adminEntityActionTarget.type === "match" ? adminEntityActionTarget.entity.title : adminEntityActionTarget.entity.name}</h2>
-              <p>{adminEntityActionTarget.type === "match" ? copy("This permanently cancels active participation and join requests. Every participant and team manager will be notified.", "ဤလုပ်ဆောင်ချက်သည် ပါဝင်မှုနှင့် ဝင်ခွင့်တောင်းဆိုချက်များကို အပြီးတိုင် ဖျက်သိမ်းပြီး ပါဝင်သူနှင့် အသင်းခေါင်းဆောင်အားလုံးကို အသိပေးမည်။") : adminEntityActionTarget.action === "archive" ? copy("The team disappears from active search and cannot create new interactions. Match and team history remains intact.", "အသင်းသည် ရှာဖွေမှုမှ ပျောက်သွားပြီး လုပ်ဆောင်ချက်အသစ်များ မဖန်တီးနိုင်ပါ။ ပွဲနှင့်အသင်းမှတ်တမ်းများ မပျက်ပါ။") : copy("The team returns to active search and can use team interactions again.", "အသင်းသည် ရှာဖွေမှုတွင် ပြန်ပေါ်လာပြီး အသင်းလုပ်ဆောင်ချက်များကို ပြန်အသုံးပြုနိုင်မည်။")}</p>
+              <span className="section-kicker">{adminEntityActionTarget.type === "match" ? copy("CANCEL MATCH", "ပွဲ ဖျက်သိမ်းရန်") : adminEntityActionTarget.type === "team" ? adminEntityActionTarget.action === "archive" ? copy("ARCHIVE TEAM", "အသင်း သိမ်းဆည်းရန်") : copy("RESTORE TEAM", "အသင်း ပြန်ဖွင့်ရန်") : adminEntityActionTarget.type === "venue" ? adminEntityActionTarget.action === "archive" ? copy("ARCHIVE VENUE", "ကွင်း သိမ်းဆည်းရန်") : copy("RESTORE VENUE", "ကွင်း ပြန်ဖွင့်ရန်") : adminEntityActionTarget.action === "deactivate" ? copy("DEACTIVATE MIMU LOCATION", "MIMU တည်နေရာ ပိတ်ရန်") : copy("RESTORE MIMU LOCATION", "MIMU တည်နေရာ ပြန်ဖွင့်ရန်")}</span>
+              <h2 id="admin-entity-action-title">{adminEntityActionTarget.type === "match" ? adminEntityActionTarget.entity.title : adminEntityActionTarget.type === "location" ? `${adminEntityActionTarget.entity.township} · ${adminEntityActionTarget.entity.pcode}` : adminEntityActionTarget.entity.name}</h2>
+              <p>{adminEntityActionTarget.type === "match" ? copy("This permanently cancels active participation and join requests. Every participant and team manager will be notified.", "ဤလုပ်ဆောင်ချက်သည် ပါဝင်မှုနှင့် ဝင်ခွင့်တောင်းဆိုချက်များကို အပြီးတိုင် ဖျက်သိမ်းပြီး ပါဝင်သူနှင့် အသင်းခေါင်းဆောင်အားလုံးကို အသိပေးမည်။") : adminEntityActionTarget.type === "team" ? adminEntityActionTarget.action === "archive" ? copy("The team disappears from active search while its history remains intact.", "အသင်းသည် ရှာဖွေမှုမှ ပျောက်သွားသော်လည်း မှတ်တမ်းများ မပျက်ပါ။") : copy("The team returns to active search and interactions.", "အသင်းသည် ရှာဖွေမှုနှင့် လုပ်ဆောင်ချက်များတွင် ပြန်ပေါ်လာမည်။") : adminEntityActionTarget.type === "venue" ? adminEntityActionTarget.action === "archive" ? copy("The venue disappears from public suggestions. Existing match history is preserved.", "ကွင်းသည် အများသုံးအကြံပြုချက်မှ ပျောက်သော်လည်း ပွဲမှတ်တမ်းဟောင်းများ မပျက်ပါ။") : copy("The verified venue becomes available in public suggestions again.", "အတည်ပြုကွင်းကို အများသုံးအကြံပြုချက်တွင် ပြန်အသုံးပြုနိုင်မည်။") : adminEntityActionTarget.action === "deactivate" ? copy("This unused MIMU record will be removed from every new location selector. Its PCode and audit history are preserved.", "အသုံးမပြုသော MIMU မှတ်တမ်းကို တည်နေရာရွေးချယ်မှုအသစ်များမှ ဖယ်ရှားမည်။ PCode နှင့် မှတ်တမ်းကို ဆက်လက်သိမ်းထားမည်။") : copy("This MIMU record returns to every location selector.", "ဤ MIMU မှတ်တမ်းကို တည်နေရာရွေးချယ်မှုများတွင် ပြန်အသုံးပြုနိုင်မည်။")}</p>
               <form onSubmit={submitAdminEntityAction}>
                 <label>{copy("REQUIRED REASON", "လိုအပ်သော အကြောင်းပြချက်")}<textarea required minLength={10} maxLength={1000} value={adminEntityReason} onChange={(event) => setAdminEntityReason(event.target.value)} placeholder={copy("Explain why this moderation action is necessary…", "ဤစီမံအရေးယူမှု လိုအပ်ရသည့်အကြောင်း ရေးပါ…")} /><small>{adminEntityReason.trim().length}/1000 · {copy("minimum 10 characters", "အနည်းဆုံး စာလုံး ၁၀ လုံး")}</small></label>
                 {adminEntityActionError && <div className="admin-error" role="alert">{adminEntityActionError}</div>}
-                <button type="submit" className={adminEntityActionTarget.type === "team" && adminEntityActionTarget.action === "restore" ? "reactivate" : "danger"} disabled={adminEntityActionBusy}>{adminEntityActionBusy ? copy("SAVING…", "သိမ်းနေသည်…") : adminEntityActionTarget.type === "match" ? copy("CONFIRM MATCH CANCELLATION", "ပွဲဖျက်သိမ်းမှု အတည်ပြုမည်") : adminEntityActionTarget.action === "archive" ? copy("CONFIRM TEAM ARCHIVE", "အသင်းသိမ်းဆည်းမှု အတည်ပြုမည်") : copy("CONFIRM TEAM RESTORE", "အသင်းပြန်ဖွင့်မှု အတည်ပြုမည်")}</button>
+                <button type="submit" className={adminEntityActionTarget.action === "restore" ? "reactivate" : "danger"} disabled={adminEntityActionBusy}>{adminEntityActionBusy ? copy("SAVING…", "သိမ်းနေသည်…") : adminEntityActionTarget.type === "match" ? copy("CONFIRM MATCH CANCELLATION", "ပွဲဖျက်သိမ်းမှု အတည်ပြုမည်") : adminEntityActionTarget.type === "team" ? adminEntityActionTarget.action === "archive" ? copy("CONFIRM TEAM ARCHIVE", "အသင်းသိမ်းဆည်းမှု အတည်ပြုမည်") : copy("CONFIRM TEAM RESTORE", "အသင်းပြန်ဖွင့်မှု အတည်ပြုမည်") : adminEntityActionTarget.type === "venue" ? adminEntityActionTarget.action === "archive" ? copy("CONFIRM VENUE ARCHIVE", "ကွင်းသိမ်းဆည်းမှု အတည်ပြုမည်") : copy("CONFIRM VENUE RESTORE", "ကွင်းပြန်ဖွင့်မှု အတည်ပြုမည်") : adminEntityActionTarget.action === "deactivate" ? copy("CONFIRM LOCATION DEACTIVATION", "တည်နေရာပိတ်မှု အတည်ပြုမည်") : copy("CONFIRM LOCATION RESTORE", "တည်နေရာပြန်ဖွင့်မှု အတည်ပြုမည်")}</button>
               </form>
             </section>
           </div>}
@@ -4364,7 +4764,7 @@ export default function Home() {
               <label>{copy("STATE / REGION", "တိုင်း/ပြည်နယ်")}<select value={teamChallengeForm.region} onChange={(event) => updateTeamChallengeLocation({ region: event.target.value })} required>{regionOptions.map((region) => <option value={region} key={region}>{region}</option>)}</select></label>
               <label>{copy("DISTRICT / CITY", "ခရိုင်/မြို့")}<select value={teamChallengeForm.district} onChange={(event) => updateTeamChallengeLocation({ district: event.target.value })} required>{challengeDistrictOptions.map((district) => <option value={district} key={district}>{district}</option>)}</select></label>
               <label>{copy("TOWNSHIP", "မြို့နယ်")}<select value={teamChallengeForm.locationId} onChange={(event) => updateTeamChallengeLocation({ locationId: event.target.value })} required>{challengeTownshipOptions.map((location) => <option value={location.id} key={location.id}>{location.township} · {location.pcode}</option>)}</select></label>
-              <label>{copy("VENUE", "ကွင်း")}<input value={teamChallengeForm.venue} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, venue: event.target.value }))} maxLength={120} placeholder={copy("Court or venue name", "ကွင်းအမည်")} required /></label>
+              <label>{copy("VENUE", "ကွင်း")}<input list="challenge-verified-venues" value={teamChallengeForm.venue} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, venue: event.target.value }))} maxLength={120} placeholder={copy("Choose a verified venue or type another court", "အတည်ပြုကွင်းရွေးပါ သို့မဟုတ် အခြားကွင်းရေးပါ")} required /><datalist id="challenge-verified-venues">{venues.filter((venue) => !venue.locationId || venue.locationId === teamChallengeForm.locationId).map((venue) => <option key={venue.id} value={venue.name}>{venue.address}</option>)}</datalist></label>
               <label>{copy("MATCH DATE", "ပွဲရက်")}<input type="date" min={new Date().toISOString().slice(0, 10)} value={teamChallengeForm.date} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, date: event.target.value }))} required /></label>
               <label>{copy("START TIME", "စတင်ချိန်")}<input type="time" value={teamChallengeForm.time} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, time: event.target.value }))} required /></label>
               <label>{copy("MATCH FORMAT", "ပွဲပုံစံ")}<select value={teamChallengeForm.format} onChange={(event) => setTeamChallengeForm((current) => ({ ...current, format: event.target.value as TeamChallengeForm["format"] }))}><option value="5v5">5v5</option><option value="6v6">6v6</option><option value="7v7">7v7</option></select></label>
@@ -4424,7 +4824,8 @@ export default function Home() {
                 </select>
               </label>
               <label>{t("VENUE")}
-                <input value={matchForm.venue} onChange={(event) => setMatchForm((current) => ({ ...current, venue: event.target.value }))} placeholder={copy("Court or venue name", "ကွင်းအမည်")} maxLength={120} required />
+                <input list="match-verified-venues" value={matchForm.venue} onChange={(event) => setMatchForm((current) => ({ ...current, venue: event.target.value }))} placeholder={copy("Choose a verified venue or type another court", "အတည်ပြုကွင်းရွေးပါ သို့မဟုတ် အခြားကွင်းရေးပါ")} maxLength={120} required />
+                <datalist id="match-verified-venues">{venues.filter((venue) => !venue.locationId || venue.locationId === matchForm.location_id).map((venue) => <option key={venue.id} value={venue.name}>{venue.address}</option>)}</datalist>
               </label>
               <label>{copy("MATCH DATE", "ပွဲရက်")}
                 <input type="date" value={matchForm.date} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setMatchForm((current) => ({ ...current, date: event.target.value }))} required />
