@@ -127,6 +127,72 @@ type AdminUserSearchResponse = {
   offset: number;
 };
 
+type AdminTeamSummary = {
+  id: string;
+  teamCode: string;
+  name: string;
+  logoPath: string | null;
+  description: string | null;
+  status: "active" | "archived";
+  skillLevel: string | null;
+  lookingForPlayers: boolean;
+  township: string | null;
+  captainName: string;
+  createdAt: string;
+  lastActiveAt: string;
+  archivedAt: string | null;
+  memberCount: number;
+  managerCount: number;
+  upcomingMatchCount: number;
+  totalMatchCount: number;
+  activeChallengeCount: number;
+};
+
+type AdminMatchSummary = {
+  id: string;
+  title: string;
+  status: "open" | "scheduled" | "completed" | "disputed" | "cancelled";
+  visibility: "public" | "teams";
+  venue: string;
+  township: string | null;
+  startsAt: string;
+  durationMinutes: number;
+  format: string;
+  level: string;
+  costAmount: number;
+  costUnit: "per_player" | "per_team" | "free";
+  openPlayerSlots: number;
+  openTeamSlots: number;
+  createdAt: string;
+  homeTeamName: string;
+  awayTeamName: string | null;
+  confirmedParticipantCount: number;
+  pendingRequestCount: number;
+  officialOutcome: "played" | "no_contest" | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  lastAdminAction: string | null;
+  lastAdminReason: string | null;
+  lastAdminActionAt: string | null;
+};
+
+type AdminEntityHistoryItem = {
+  id: string;
+  action: "archive_team" | "restore_team" | "cancel_match";
+  reason: string;
+  previousStatus: string;
+  nextStatus: string;
+  createdAt: string;
+  moderatorName: string;
+};
+
+type AdminEntitySearchResponse<T> = {
+  items: T[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
 type MatchRoomParticipant = {
   id: string;
   requestId: string;
@@ -880,6 +946,30 @@ export default function Home() {
   const [adminSuspensionDays, setAdminSuspensionDays] = useState<"1" | "7" | "30" | "indefinite">("7");
   const [adminActionBusy, setAdminActionBusy] = useState(false);
   const [adminActionError, setAdminActionError] = useState("");
+  const [adminManagementView, setAdminManagementView] = useState<"users" | "teams" | "matches">("users");
+  const [adminTeams, setAdminTeams] = useState<AdminTeamSummary[]>([]);
+  const [adminTeamsTotal, setAdminTeamsTotal] = useState(0);
+  const [adminTeamsLoading, setAdminTeamsLoading] = useState(false);
+  const [adminTeamsError, setAdminTeamsError] = useState("");
+  const [adminTeamQuery, setAdminTeamQuery] = useState("");
+  const [adminTeamStatus, setAdminTeamStatus] = useState<"all" | "active" | "archived">("all");
+  const [adminMatches, setAdminMatches] = useState<AdminMatchSummary[]>([]);
+  const [adminMatchesTotal, setAdminMatchesTotal] = useState(0);
+  const [adminMatchesLoading, setAdminMatchesLoading] = useState(false);
+  const [adminMatchesError, setAdminMatchesError] = useState("");
+  const [adminMatchQuery, setAdminMatchQuery] = useState("");
+  const [adminMatchStatus, setAdminMatchStatus] = useState<"all" | "active" | "completed" | "disputed" | "cancelled">("all");
+  const [selectedAdminEntity, setSelectedAdminEntity] = useState<{ type: "team" | "match"; id: string } | null>(null);
+  const [adminEntityHistory, setAdminEntityHistory] = useState<AdminEntityHistoryItem[]>([]);
+  const [adminEntityHistoryLoading, setAdminEntityHistoryLoading] = useState(false);
+  const [adminEntityActionTarget, setAdminEntityActionTarget] = useState<
+    | { type: "team"; entity: AdminTeamSummary; action: "archive" | "restore" }
+    | { type: "match"; entity: AdminMatchSummary; action: "cancel" }
+    | null
+  >(null);
+  const [adminEntityReason, setAdminEntityReason] = useState("");
+  const [adminEntityActionBusy, setAdminEntityActionBusy] = useState(false);
+  const [adminEntityActionError, setAdminEntityActionError] = useState("");
   const [discoverView, setDiscoverView] = useState<DiscoverView>("list");
   const [matchSearch, setMatchSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilter>("this_week");
@@ -1451,6 +1541,12 @@ export default function Home() {
     if (selectedAdminUserId === userId) {
       setSelectedAdminUserId(null);
       setAdminUserHistory([]);
+      setAdminTeams([]);
+      setAdminTeamsTotal(0);
+      setAdminMatches([]);
+      setAdminMatchesTotal(0);
+      setSelectedAdminEntity(null);
+      setAdminEntityHistory([]);
       return;
     }
 
@@ -1529,6 +1625,174 @@ export default function Home() {
       setSelectedAdminUserId(null);
       setAdminUserHistory([]);
     }
+  }
+
+  async function loadAdminTeams(query = adminTeamQuery, status = adminTeamStatus, offset = 0, append = false) {
+    setAdminTeamsLoading(true);
+    setAdminTeamsError("");
+    const { data, error } = await supabase.rpc("rpc_admin_search_teams", {
+      p_query: query.trim() || null,
+      p_status: status,
+      p_limit: 50,
+      p_offset: offset,
+    });
+    setAdminTeamsLoading(false);
+    if (error || !data) {
+      if (!append) setAdminTeams([]);
+      setAdminTeamsError(copy("Teams could not be loaded.", "အသင်းများကို ဖွင့်မရပါ။"));
+      return;
+    }
+    const response = data as AdminEntitySearchResponse<AdminTeamSummary>;
+    setAdminTeams((current) => append ? [...current, ...response.items] : response.items);
+    setAdminTeamsTotal(response.total);
+  }
+
+  async function loadAdminMatches(query = adminMatchQuery, status = adminMatchStatus, offset = 0, append = false) {
+    setAdminMatchesLoading(true);
+    setAdminMatchesError("");
+    const { data, error } = await supabase.rpc("rpc_admin_search_matches", {
+      p_query: query.trim() || null,
+      p_status: status,
+      p_limit: 50,
+      p_offset: offset,
+    });
+    setAdminMatchesLoading(false);
+    if (error || !data) {
+      if (!append) setAdminMatches([]);
+      setAdminMatchesError(copy("Matches could not be loaded.", "ပွဲများကို ဖွင့်မရပါ။"));
+      return;
+    }
+    const response = data as AdminEntitySearchResponse<AdminMatchSummary>;
+    setAdminMatches((current) => append ? [...current, ...response.items] : response.items);
+    setAdminMatchesTotal(response.total);
+  }
+
+  function openAdminManagementView(view: "users" | "teams" | "matches") {
+    setAdminManagementView(view);
+    setSelectedAdminEntity(null);
+    setAdminEntityHistory([]);
+    if (view === "users") void loadAdminUsers(adminUserQuery, adminUserStatus, 0, false);
+    if (view === "teams") void loadAdminTeams(adminTeamQuery, adminTeamStatus, 0, false);
+    if (view === "matches") void loadAdminMatches(adminMatchQuery, adminMatchStatus, 0, false);
+  }
+
+  function searchAdminTeams(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void loadAdminTeams(adminTeamQuery, adminTeamStatus, 0, false);
+  }
+
+  function searchAdminMatches(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void loadAdminMatches(adminMatchQuery, adminMatchStatus, 0, false);
+  }
+
+  function filterAdminTeams(status: "all" | "active" | "archived") {
+    setAdminTeamStatus(status);
+    setSelectedAdminEntity(null);
+    setAdminEntityHistory([]);
+    void loadAdminTeams(adminTeamQuery, status, 0, false);
+  }
+
+  function filterAdminMatches(status: "all" | "active" | "completed" | "disputed" | "cancelled") {
+    setAdminMatchStatus(status);
+    setSelectedAdminEntity(null);
+    setAdminEntityHistory([]);
+    void loadAdminMatches(adminMatchQuery, status, 0, false);
+  }
+
+  async function loadAdminEntityHistory(type: "team" | "match", id: string) {
+    if (selectedAdminEntity?.type === type && selectedAdminEntity.id === id) {
+      setSelectedAdminEntity(null);
+      setAdminEntityHistory([]);
+      return;
+    }
+    setSelectedAdminEntity({ type, id });
+    setAdminEntityHistory([]);
+    setAdminEntityHistoryLoading(true);
+    const { data, error } = await supabase.rpc("rpc_admin_get_entity_history", {
+      p_entity_type: type,
+      p_entity_id: id,
+      p_limit: 50,
+    });
+    setAdminEntityHistoryLoading(false);
+    setAdminEntityHistory(error || !Array.isArray(data) ? [] : data as AdminEntityHistoryItem[]);
+  }
+
+  function openAdminTeamAction(entity: AdminTeamSummary) {
+    setAdminEntityActionTarget({ type: "team", entity, action: entity.status === "archived" ? "restore" : "archive" });
+    setAdminEntityReason("");
+    setAdminEntityActionError("");
+  }
+
+  function openAdminMatchAction(entity: AdminMatchSummary) {
+    setAdminEntityActionTarget({ type: "match", entity, action: "cancel" });
+    setAdminEntityReason("");
+    setAdminEntityActionError("");
+  }
+
+  async function submitAdminEntityAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!adminEntityActionTarget || !user) return;
+    const reason = adminEntityReason.trim();
+    if (reason.length < 10) {
+      setAdminEntityActionError(copy("Write at least 10 characters explaining this action.", "အရေးယူရသည့်အကြောင်းကို အနည်းဆုံး စာလုံး ၁၀ လုံး ရေးပါ။"));
+      return;
+    }
+
+    setAdminEntityActionBusy(true);
+    setAdminEntityActionError("");
+    const { error } = adminEntityActionTarget.type === "team"
+      ? await supabase.rpc("rpc_admin_set_team_status", {
+        p_team_id: adminEntityActionTarget.entity.id,
+        p_action: adminEntityActionTarget.action,
+        p_reason: reason,
+      })
+      : await supabase.rpc("rpc_admin_cancel_match", {
+        p_match_id: adminEntityActionTarget.entity.id,
+        p_reason: reason,
+      });
+    setAdminEntityActionBusy(false);
+
+    if (error) {
+      const message = error.message;
+      setAdminEntityActionError(message.includes("team_has_active_matches")
+        ? copy("Cancel this team's upcoming matches before archiving it.", "ဤအသင်းကို သိမ်းဆည်းမထားမီ လာမည့်ပွဲများကို အရင်ဖျက်သိမ်းပါ။")
+        : message.includes("team_has_active_challenges")
+          ? copy("Resolve or withdraw this team's active challenges first.", "ဤအသင်း၏ လက်ရှိစိန်ခေါ်မှုများကို အရင်ဖြေရှင်း သို့မဟုတ် ပြန်ရုပ်သိမ်းပါ။")
+          : message.includes("match_not_moderatable")
+            ? copy("Only open or scheduled matches can be cancelled.", "ဖွင့်ထား သို့မဟုတ် စီစဉ်ထားသောပွဲများကိုသာ ဖျက်သိမ်းနိုင်ပါသည်။")
+            : copy("The moderation action could not be saved.", "စီမံအရေးယူမှုကို မသိမ်းနိုင်ပါ။"));
+      return;
+    }
+
+    const target = adminEntityActionTarget;
+    setAdminEntityActionTarget(null);
+    setAdminEntityReason("");
+    setSelectedAdminEntity(null);
+    setAdminEntityHistory([]);
+    const { data: refreshedOverview } = await supabase.rpc("rpc_get_admin_overview");
+    if (refreshedOverview) setAdminOverview(refreshedOverview as AdminOverview);
+    if (target.type === "team") {
+      await loadAdminTeams(adminTeamQuery, adminTeamStatus, 0, false);
+      notify(target.action === "archive"
+        ? copy("Team archived and added to the audit history.", "အသင်းကို သိမ်းဆည်းထားပြီး မှတ်တမ်းတွင် ထည့်ထားပါပြီ။")
+        : copy("Team restored and added to the audit history.", "အသင်းကို ပြန်ဖွင့်ပြီး မှတ်တမ်းတွင် ထည့်ထားပါပြီ။"));
+    } else {
+      setMatches((current) => current.filter((match) => match.id !== target.entity.id));
+      await loadAdminMatches(adminMatchQuery, adminMatchStatus, 0, false);
+      notify(copy("Match cancelled, participants notified, and the action audited.", "ပွဲဖျက်သိမ်းပြီး ပါဝင်သူများကို အသိပေးကာ မှတ်တမ်းတင်ထားပါပြီ။"));
+    }
+  }
+
+  function renderAdminEntityHistory(type: "team" | "match", id: string) {
+    if (selectedAdminEntity?.type !== type || selectedAdminEntity.id !== id) return null;
+    return <div className="admin-audit-history admin-entity-history">
+      <div className="admin-audit-heading"><span>{copy("APPEND-ONLY AUDIT HISTORY", "ပြင်ဖျက်မရသော အရေးယူမှုမှတ်တမ်း")}</span><b>{adminEntityHistory.length}</b></div>
+      {adminEntityHistoryLoading ? <p>{copy("Loading history…", "မှတ်တမ်း ဖွင့်နေသည်…")}</p> : adminEntityHistory.length === 0 ? <p>{copy("No admin actions recorded for this item.", "ဤအရာအတွက် အက်ဒမင်အရေးယူမှုမှတ်တမ်း မရှိပါ။")}</p> : <div>{adminEntityHistory.map((history) => <article key={history.id}>
+        <span className={`admin-audit-action ${history.action}`}>{history.action === "archive_team" ? copy("TEAM ARCHIVED", "အသင်း သိမ်းဆည်း") : history.action === "restore_team" ? copy("TEAM RESTORED", "အသင်း ပြန်ဖွင့်") : copy("MATCH CANCELLED", "ပွဲ ဖျက်သိမ်း")}</span>
+        <div><b>{history.reason}</b><small>{history.previousStatus.toUpperCase()} → {history.nextStatus.toUpperCase()} · {history.moderatorName} · {new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Yangon" }).format(new Date(history.createdAt))}</small></div>
+      </article>)}</div>}
+    </div>;
   }
 
   async function loadAdminOverview(currentUser: User | null, showLoading = false) {
@@ -2836,6 +3100,13 @@ export default function Home() {
     setSelectedAdminUserId(null);
     setAdminUserHistory([]);
     setAdminUserActionTarget(null);
+    setAdminTeams([]);
+    setAdminTeamsTotal(0);
+    setAdminMatches([]);
+    setAdminMatchesTotal(0);
+    setSelectedAdminEntity(null);
+    setAdminEntityHistory([]);
+    setAdminEntityActionTarget(null);
     setActiveTab("explore");
     notify(language === "MM" ? "အကောင့်ထွက်ပြီးပါပြီ" : "Signed out");
   }
@@ -3667,7 +3938,13 @@ export default function Home() {
             <article className="admin-metric-card orange"><span>{copy("NO-SHOW RATE", "မလာသူ နှုန်း")}</span><b>{adminOverview.attendance.noShowRate}%</b><small>{adminOverview.attendance.noShows} {copy("recorded no-shows", "မလာသူ မှတ်တမ်း")}</small></article>
           </div>
 
-          <section className="admin-user-manager">
+          <nav className="admin-management-tabs" aria-label={copy("Admin management sections", "အက်ဒမင် စီမံခန့်ခွဲမှု ကဏ္ဍများ")}>
+            <button className={adminManagementView === "users" ? "active" : ""} onClick={() => openAdminManagementView("users")}><span>01</span>{copy("USERS", "အသုံးပြုသူ")}</button>
+            <button className={adminManagementView === "teams" ? "active" : ""} onClick={() => openAdminManagementView("teams")}><span>02</span>{copy("TEAMS", "အသင်း")}</button>
+            <button className={adminManagementView === "matches" ? "active" : ""} onClick={() => openAdminManagementView("matches")}><span>03</span>{copy("MATCHES", "ပွဲ")}</button>
+          </nav>
+
+          {adminManagementView === "users" && <section className="admin-user-manager">
             <div className="admin-user-heading">
               <div>
                 <span>{copy("USER MANAGEMENT", "အသုံးပြုသူ စီမံခန့်ခွဲမှု")}</span>
@@ -3754,7 +4031,52 @@ export default function Home() {
             </div>
 
             {adminUsers.length < adminUsersTotal && <button className="admin-load-more" disabled={adminUsersLoading} onClick={() => loadAdminUsers(adminUserQuery, adminUserStatus, adminUsers.length, true)}>{adminUsersLoading ? copy("LOADING…", "ဖွင့်နေသည်…") : copy("LOAD MORE ACCOUNTS", "နောက်ထပ်အကောင့်များ ဖွင့်မည်")}</button>}
-          </section>
+          </section>}
+
+          {adminManagementView === "teams" && <section className="admin-user-manager admin-entity-manager">
+            <div className="admin-user-heading">
+              <div><span>{copy("TEAM MODERATION", "အသင်း စိစစ်စီမံမှု")}</span><h2>{copy("REVIEW TEAM ACTIVITY", "အသင်းလှုပ်ရှားမှု စစ်ဆေးရန်")}</h2><p>{copy("Search teams by name, code, or township. Archive inactive or abusive teams without deleting their history.", "အသင်းအမည်၊ ကုဒ် သို့မဟုတ် မြို့နယ်ဖြင့် ရှာပါ။ မှတ်တမ်းမဖျက်ဘဲ အသုံးမပြုသော သို့မဟုတ် မသင့်လျော်သောအသင်းများကို သိမ်းဆည်းထားနိုင်သည်။")}</p></div>
+              <b>{adminTeamsTotal}</b>
+            </div>
+            <form className="admin-user-search" onSubmit={searchAdminTeams}><label><span>{copy("NAME, CODE, OR TOWNSHIP", "အမည်၊ ကုဒ် သို့မဟုတ် မြို့နယ်")}</span><input type="search" maxLength={100} value={adminTeamQuery} onChange={(event) => setAdminTeamQuery(event.target.value)} placeholder={copy("Search teams…", "အသင်းရှာရန်…")} /></label><button type="submit" disabled={adminTeamsLoading}>{copy("SEARCH →", "ရှာမည် →")}</button></form>
+            <div className="admin-user-filters">{(["all", "active", "archived"] as const).map((status) => <button key={status} className={adminTeamStatus === status ? "active" : ""} onClick={() => filterAdminTeams(status)}>{status === "all" ? copy("ALL TEAMS", "အသင်းအားလုံး") : status === "active" ? copy("ACTIVE", "အသုံးပြုနေ") : copy("ARCHIVED", "သိမ်းထား")}</button>)}</div>
+            {adminTeamsError && <div className="admin-error">{adminTeamsError}</div>}
+            {adminTeamsLoading && adminTeams.length === 0 && <div className="admin-user-empty">{copy("Loading teams…", "အသင်းများ ဖွင့်နေသည်…")}</div>}
+            {!adminTeamsLoading && adminTeams.length === 0 && !adminTeamsError && <div className="admin-user-empty"><b>{copy("NO TEAMS FOUND", "အသင်း မတွေ့ပါ")}</b><span>{copy("Try a different search or status.", "အခြားရှာဖွေမှု သို့မဟုတ် အခြေအနေဖြင့် စမ်းပါ။")}</span></div>}
+            <div className="admin-entity-list">{adminTeams.map((team) => {
+              const archiveBlocked = team.status === "active" && (team.upcomingMatchCount > 0 || team.activeChallengeCount > 0);
+              return <article className={`admin-entity-card team ${team.status}`} key={team.id}>
+                <header><div className="admin-entity-logo">{team.logoPath ? <img src={getTeamLogoUrl(team.logoPath)} alt="" /> : team.name.slice(0, 2).toUpperCase()}</div><div><div className="admin-user-title"><h3>{team.name}</h3><span className={`admin-badge ${team.status === "active" ? "active" : "suspended"}`}>{team.status === "active" ? copy("ACTIVE", "အသုံးပြုနေ") : copy("ARCHIVED", "သိမ်းထား")}</span></div><p>{team.teamCode} · {team.township ?? copy("Township not set", "မြို့နယ် မသတ်မှတ်ရသေး")}</p><small>{copy("Captain", "အသင်းခေါင်းဆောင်")}: {team.captainName} · {team.skillLevel ?? copy("Level not set", "အဆင့် မသတ်မှတ်ရသေး")}</small></div></header>
+                {team.description && <p className="admin-entity-description">{team.description}</p>}
+                <div className="admin-user-stats"><div><b>{team.memberCount}</b><span>{copy("MEMBERS", "အသင်းသား")}</span></div><div><b>{team.managerCount}</b><span>{copy("MANAGERS", "ခေါင်းဆောင်")}</span></div><div><b>{team.upcomingMatchCount}</b><span>{copy("UPCOMING", "လာမည့်ပွဲ")}</span></div><div><b>{team.totalMatchCount}</b><span>{copy("ALL MATCHES", "ပွဲအားလုံး")}</span></div><div><b>{team.activeChallengeCount}</b><span>{copy("CHALLENGES", "စိန်ခေါ်မှု")}</span></div></div>
+                <div className="admin-user-meta"><div><span>{copy("CREATED", "ဖန်တီးချိန်")}</span><b>{new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(team.createdAt))}</b></div><div><span>{copy("RECRUITING", "ကစားသမားရှာနေ")}</span><b>{team.lookingForPlayers ? copy("Yes", "ရှာနေသည်") : copy("No", "မရှာပါ")}</b></div></div>
+                {archiveBlocked && <div className="admin-entity-warning">{team.upcomingMatchCount > 0 ? copy("Cancel upcoming matches before archiving this team.", "ဤအသင်းကို သိမ်းဆည်းမထားမီ လာမည့်ပွဲများကို ဖျက်သိမ်းပါ။") : copy("Resolve active challenges before archiving this team.", "ဤအသင်းကို သိမ်းဆည်းမထားမီ လက်ရှိစိန်ခေါ်မှုများကို ဖြေရှင်းပါ။")}</div>}
+                <div className="admin-user-actions"><button onClick={() => loadAdminEntityHistory("team", team.id)}>{selectedAdminEntity?.type === "team" && selectedAdminEntity.id === team.id ? copy("HIDE HISTORY", "မှတ်တမ်းပိတ်မည်") : copy("VIEW AUDIT HISTORY", "အရေးယူမှုမှတ်တမ်း")}</button><button className={team.status === "archived" ? "reactivate" : "danger"} disabled={archiveBlocked} onClick={() => openAdminTeamAction(team)}>{team.status === "archived" ? copy("RESTORE TEAM", "အသင်း ပြန်ဖွင့်မည်") : archiveBlocked ? copy("ACTION REQUIRED FIRST", "အခြားလုပ်ဆောင်ချက် လိုသည်") : copy("ARCHIVE TEAM", "အသင်း သိမ်းဆည်းမည်")}</button></div>
+                {renderAdminEntityHistory("team", team.id)}
+              </article>;
+            })}</div>
+            {adminTeams.length < adminTeamsTotal && <button className="admin-load-more" disabled={adminTeamsLoading} onClick={() => loadAdminTeams(adminTeamQuery, adminTeamStatus, adminTeams.length, true)}>{copy("LOAD MORE TEAMS", "နောက်ထပ်အသင်းများ ဖွင့်မည်")}</button>}
+          </section>}
+
+          {adminManagementView === "matches" && <section className="admin-user-manager admin-entity-manager">
+            <div className="admin-user-heading"><div><span>{copy("MATCH MODERATION", "ပွဲ စိစစ်စီမံမှု")}</span><h2>{copy("REVIEW MATCH LISTINGS", "ပွဲစာရင်းများ စစ်ဆေးရန်")}</h2><p>{copy("Search by title, venue, township, or team. Administrative cancellation notifies participants and permanently records the reason.", "ပွဲအမည်၊ ကွင်း၊ မြို့နယ် သို့မဟုတ် အသင်းဖြင့် ရှာပါ။ အက်ဒမင်ဖျက်သိမ်းမှုသည် ပါဝင်သူများကို အသိပေးပြီး အကြောင်းပြချက်ကို အမြဲတမ်းမှတ်တမ်းတင်သည်။")}</p></div><b>{adminMatchesTotal}</b></div>
+            <form className="admin-user-search" onSubmit={searchAdminMatches}><label><span>{copy("MATCH, VENUE, TOWNSHIP, OR TEAM", "ပွဲ၊ ကွင်း၊ မြို့နယ် သို့မဟုတ် အသင်း")}</span><input type="search" maxLength={100} value={adminMatchQuery} onChange={(event) => setAdminMatchQuery(event.target.value)} placeholder={copy("Search matches…", "ပွဲရှာရန်…")} /></label><button type="submit" disabled={adminMatchesLoading}>{copy("SEARCH →", "ရှာမည် →")}</button></form>
+            <div className="admin-user-filters">{(["all", "active", "completed", "disputed", "cancelled"] as const).map((status) => <button key={status} className={adminMatchStatus === status ? "active" : ""} onClick={() => filterAdminMatches(status)}>{status === "all" ? copy("ALL MATCHES", "ပွဲအားလုံး") : status === "active" ? copy("OPEN / SCHEDULED", "ဖွင့် / စီစဉ်ထား") : status === "completed" ? copy("COMPLETED", "ပြီးဆုံး") : status === "disputed" ? copy("DISPUTED", "မကိုက်ညီ") : copy("CANCELLED", "ဖျက်သိမ်း")}</button>)}</div>
+            {adminMatchesError && <div className="admin-error">{adminMatchesError}</div>}
+            {adminMatchesLoading && adminMatches.length === 0 && <div className="admin-user-empty">{copy("Loading matches…", "ပွဲများ ဖွင့်နေသည်…")}</div>}
+            {!adminMatchesLoading && adminMatches.length === 0 && !adminMatchesError && <div className="admin-user-empty"><b>{copy("NO MATCHES FOUND", "ပွဲ မတွေ့ပါ")}</b><span>{copy("Try a different search or status.", "အခြားရှာဖွေမှု သို့မဟုတ် အခြေအနေဖြင့် စမ်းပါ။")}</span></div>}
+            <div className="admin-entity-list">{adminMatches.map((match) => {
+              const canCancel = match.status === "open" || match.status === "scheduled";
+              return <article className={`admin-entity-card match ${match.status}`} key={match.id}>
+                <header><div className="admin-match-date"><b>{new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short", timeZone: "Asia/Yangon" }).format(new Date(match.startsAt))}</b><span>{new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Yangon" }).format(new Date(match.startsAt))}</span></div><div><div className="admin-user-title"><h3>{match.title}</h3><span className={`admin-badge ${canCancel ? "active" : match.status === "cancelled" ? "suspended" : "protected"}`}>{match.status.toUpperCase()}</span></div><p>{match.homeTeamName} vs {match.awayTeamName ?? copy("Guests", "ဧည့်သည်များ")}</p><small>{match.venue} · {match.township ?? copy("Township not set", "မြို့နယ် မသတ်မှတ်ရသေး")} · {match.visibility === "teams" ? copy("Teams only", "အသင်းများသာ") : copy("Public", "အများမြင်")}</small></div></header>
+                <div className="admin-user-stats"><div><b>{match.format}</b><span>{copy("FORMAT", "ပွဲပုံစံ")}</span></div><div><b>{match.confirmedParticipantCount}</b><span>{copy("CONFIRMED", "အတည်ပြု")}</span></div><div><b>{match.pendingRequestCount}</b><span>{copy("PENDING", "စောင့်ဆိုင်း")}</span></div><div><b>{match.openPlayerSlots + match.openTeamSlots}</b><span>{copy("OPEN SLOTS", "နေရာလွတ်")}</span></div><div><b>{match.officialOutcome === "played" ? `${match.homeScore}–${match.awayScore}` : match.officialOutcome === "no_contest" ? "NC" : "—"}</b><span>{copy("RESULT", "ရလဒ်")}</span></div></div>
+                {match.lastAdminReason && <div className="admin-user-reason"><span>{copy("LATEST ADMIN ACTION", "နောက်ဆုံး အက်ဒမင်လုပ်ဆောင်ချက်")}</span><p>{match.lastAdminReason}</p></div>}
+                <div className="admin-user-actions"><button onClick={() => loadAdminEntityHistory("match", match.id)}>{selectedAdminEntity?.type === "match" && selectedAdminEntity.id === match.id ? copy("HIDE HISTORY", "မှတ်တမ်းပိတ်မည်") : copy("VIEW AUDIT HISTORY", "အရေးယူမှုမှတ်တမ်း")}</button><button className="danger" disabled={!canCancel} onClick={() => openAdminMatchAction(match)}>{canCancel ? copy("CANCEL MATCH", "ပွဲ ဖျက်သိမ်းမည်") : copy("NO MODERATION ACTION", "အရေးယူရန် မရှိ")}</button></div>
+                {renderAdminEntityHistory("match", match.id)}
+              </article>;
+            })}</div>
+            {adminMatches.length < adminMatchesTotal && <button className="admin-load-more" disabled={adminMatchesLoading} onClick={() => loadAdminMatches(adminMatchQuery, adminMatchStatus, adminMatches.length, true)}>{copy("LOAD MORE MATCHES", "နောက်ထပ်ပွဲများ ဖွင့်မည်")}</button>}
+          </section>}
 
           <div className="admin-overview-grid">
             <article className="admin-panel">
@@ -3823,6 +4145,20 @@ export default function Home() {
                 </label>
                 {adminActionError && <div className="admin-error" role="alert">{adminActionError}</div>}
                 <button type="submit" className={adminUserActionTarget.status === "suspended" ? "reactivate" : "danger"} disabled={adminActionBusy}>{adminActionBusy ? copy("SAVING…", "သိမ်းနေသည်…") : adminUserActionTarget.status === "suspended" ? copy("CONFIRM REACTIVATION", "ပြန်ဖွင့်မှု အတည်ပြုမည်") : copy("CONFIRM SUSPENSION", "ဆိုင်းငံ့မှု အတည်ပြုမည်")}</button>
+              </form>
+            </section>
+          </div>}
+
+          {adminEntityActionTarget && <div className="modal-backdrop" role="presentation" onMouseDown={() => !adminEntityActionBusy && setAdminEntityActionTarget(null)}>
+            <section className="admin-action-modal" role="dialog" aria-modal="true" aria-labelledby="admin-entity-action-title" onMouseDown={(event) => event.stopPropagation()}>
+              <button className="modal-close" type="button" disabled={adminEntityActionBusy} onClick={() => setAdminEntityActionTarget(null)} aria-label={copy("Close moderation action", "စီမံအရေးယူမှု ပိတ်မည်")}>×</button>
+              <span className="section-kicker">{adminEntityActionTarget.type === "match" ? copy("CANCEL MATCH", "ပွဲ ဖျက်သိမ်းရန်") : adminEntityActionTarget.action === "archive" ? copy("ARCHIVE TEAM", "အသင်း သိမ်းဆည်းရန်") : copy("RESTORE TEAM", "အသင်း ပြန်ဖွင့်ရန်")}</span>
+              <h2 id="admin-entity-action-title">{adminEntityActionTarget.type === "match" ? adminEntityActionTarget.entity.title : adminEntityActionTarget.entity.name}</h2>
+              <p>{adminEntityActionTarget.type === "match" ? copy("This permanently cancels active participation and join requests. Every participant and team manager will be notified.", "ဤလုပ်ဆောင်ချက်သည် ပါဝင်မှုနှင့် ဝင်ခွင့်တောင်းဆိုချက်များကို အပြီးတိုင် ဖျက်သိမ်းပြီး ပါဝင်သူနှင့် အသင်းခေါင်းဆောင်အားလုံးကို အသိပေးမည်။") : adminEntityActionTarget.action === "archive" ? copy("The team disappears from active search and cannot create new interactions. Match and team history remains intact.", "အသင်းသည် ရှာဖွေမှုမှ ပျောက်သွားပြီး လုပ်ဆောင်ချက်အသစ်များ မဖန်တီးနိုင်ပါ။ ပွဲနှင့်အသင်းမှတ်တမ်းများ မပျက်ပါ။") : copy("The team returns to active search and can use team interactions again.", "အသင်းသည် ရှာဖွေမှုတွင် ပြန်ပေါ်လာပြီး အသင်းလုပ်ဆောင်ချက်များကို ပြန်အသုံးပြုနိုင်မည်။")}</p>
+              <form onSubmit={submitAdminEntityAction}>
+                <label>{copy("REQUIRED REASON", "လိုအပ်သော အကြောင်းပြချက်")}<textarea required minLength={10} maxLength={1000} value={adminEntityReason} onChange={(event) => setAdminEntityReason(event.target.value)} placeholder={copy("Explain why this moderation action is necessary…", "ဤစီမံအရေးယူမှု လိုအပ်ရသည့်အကြောင်း ရေးပါ…")} /><small>{adminEntityReason.trim().length}/1000 · {copy("minimum 10 characters", "အနည်းဆုံး စာလုံး ၁၀ လုံး")}</small></label>
+                {adminEntityActionError && <div className="admin-error" role="alert">{adminEntityActionError}</div>}
+                <button type="submit" className={adminEntityActionTarget.type === "team" && adminEntityActionTarget.action === "restore" ? "reactivate" : "danger"} disabled={adminEntityActionBusy}>{adminEntityActionBusy ? copy("SAVING…", "သိမ်းနေသည်…") : adminEntityActionTarget.type === "match" ? copy("CONFIRM MATCH CANCELLATION", "ပွဲဖျက်သိမ်းမှု အတည်ပြုမည်") : adminEntityActionTarget.action === "archive" ? copy("CONFIRM TEAM ARCHIVE", "အသင်းသိမ်းဆည်းမှု အတည်ပြုမည်") : copy("CONFIRM TEAM RESTORE", "အသင်းပြန်ဖွင့်မှု အတည်ပြုမည်")}</button>
               </form>
             </section>
           </div>}

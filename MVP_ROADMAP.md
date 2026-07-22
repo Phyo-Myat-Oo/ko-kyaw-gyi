@@ -173,8 +173,8 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Bilingual operational overview
 - `[x]` Search and filter users with safe account summaries
 - `[x]` Suspend and reactivate accounts with required reasons and audit history
-- `[ ]` Manage teams
-- `[ ]` Manage matches
+- `[x]` Manage teams with search, archive/restore safeguards, reasons, and audit history
+- `[x]` Manage matches with search, protected cancellation, participant notifications, and audit history
 - `[ ]` Manage venues
 - `[x]` Review reports
 - `[x]` Suspend abusive accounts
@@ -222,7 +222,7 @@ Primary home-screen action: **Find a match near you.**
 
 ## Next Slice
 
-Build the next **Admin Dashboard** moderation slice:
+Build the next **Admin Dashboard** data-management slice:
 
-- `[ ]` Add team and match moderation controls
+- `[x]` Add team and match moderation controls
 - `[ ]` Add venue and MIMU township-data management

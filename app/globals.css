@@ -577,6 +577,35 @@ a { color: inherit; text-decoration: none; }
   background: #111510;
 }
 
+.admin-management-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 22px;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.admin-management-tabs button {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #151914;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 950;
+  letter-spacing: .08em;
+  cursor: pointer;
+}
+
+.admin-management-tabs button span { color: #5f685a; font-size: 9px; }
+.admin-management-tabs button.active { background: var(--lime); color: var(--ink); }
+.admin-management-tabs button.active span { color: #506419; }
+
 .admin-user-heading {
   display: flex;
   justify-content: space-between;
@@ -832,6 +861,73 @@ a { color: inherit; text-decoration: none; }
 .admin-user-empty b { color: var(--paper); }
 .admin-load-more { width: 100%; min-height: 50px; margin-top: 14px; }
 
+.admin-entity-list { display: grid; gap: 12px; }
+
+.admin-entity-card {
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--lime);
+  background: #181d17;
+}
+
+.admin-entity-card.archived,
+.admin-entity-card.cancelled { border-left-color: var(--orange); }
+.admin-entity-card.completed { border-left-color: #5d8fff; }
+.admin-entity-card.disputed { border-left-color: #d8a62b; }
+
+.admin-entity-card > header {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+.admin-entity-logo,
+.admin-match-date {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 950;
+  text-align: center;
+}
+
+.admin-entity-logo img { width: 100%; height: 100%; object-fit: cover; }
+.admin-match-date { align-content: center; gap: 2px; background: #10140f; color: var(--paper); border: 1px solid var(--line); }
+.admin-match-date b { font-size: 15px; text-transform: uppercase; }
+.admin-match-date span { color: var(--lime); font-size: 9px; }
+.admin-entity-card header h3 { margin: 0; font-size: 22px; }
+.admin-entity-card header p { margin: 5px 0 4px; color: var(--paper); font-size: 13px; }
+.admin-entity-card header small { color: var(--muted); font-size: 11px; }
+
+.admin-entity-description {
+  margin: 18px 0 0;
+  padding: 14px 16px;
+  background: #111510;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.admin-entity-warning {
+  margin-top: 12px;
+  padding: 13px 15px;
+  border-left: 3px solid #d8a62b;
+  background: rgba(216, 166, 43, .09);
+  color: #e4c774;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.admin-entity-history { margin-bottom: 0; }
+.admin-audit-action.archive_team,
+.admin-audit-action.cancel_match { color: #ff8655; }
+.admin-audit-action.restore_team { color: var(--lime); }
+
 .admin-action-modal {
   position: relative;
   width: min(560px, calc(100vw - 28px));
@@ -885,6 +981,12 @@ a { color: inherit; text-decoration: none; }
   .admin-user-actions { grid-template-columns: 1fr; }
   .admin-audit-history article { grid-template-columns: 1fr; }
   .admin-action-modal { padding: 30px 20px; }
+  .admin-management-tabs button { min-height: 58px; gap: 5px; font-size: 9px; }
+  .admin-management-tabs button span { display: none; }
+  .admin-entity-card { padding: 18px 14px; }
+  .admin-entity-card > header { grid-template-columns: 52px minmax(0, 1fr); }
+  .admin-entity-logo,
+  .admin-match-date { width: 52px; height: 52px; }
 }
 
 /* Safety Center shares the main application navigation shell. */
