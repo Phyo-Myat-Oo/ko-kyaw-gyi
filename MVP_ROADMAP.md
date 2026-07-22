@@ -171,7 +171,8 @@ Primary home-screen action: **Find a match near you.**
 
 - `[x]` Protected admin-only dashboard access
 - `[x]` Bilingual operational overview
-- `[ ]` Manage users
+- `[x]` Search and filter users with safe account summaries
+- `[x]` Suspend and reactivate accounts with required reasons and audit history
 - `[ ]` Manage teams
 - `[ ]` Manage matches
 - `[ ]` Manage venues
@@ -221,8 +222,7 @@ Primary home-screen action: **Find a match near you.**
 
 ## Next Slice
 
-Build the next **Admin Dashboard** management slice:
+Build the next **Admin Dashboard** moderation slice:
 
-- `[ ]` Add searchable user management and account-status controls
 - `[ ]` Add team and match moderation controls
 - `[ ]` Add venue and MIMU township-data management

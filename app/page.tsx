@@ -90,6 +90,43 @@ type AdminOverview = {
   reports: { total: number; open: number; reviewing: number; resolved30Days: number };
 };
 
+type AdminUserSummary = {
+  id: string;
+  displayName: string;
+  photoUrl: string | null;
+  email: string | null;
+  emailVerified: boolean;
+  township: string | null;
+  createdAt: string;
+  lastSignInAt: string | null;
+  isAdmin: boolean;
+  status: "active" | "suspended";
+  moderationReason: string | null;
+  suspendedUntil: string | null;
+  moderationUpdatedAt: string | null;
+  teamCount: number;
+  hostedMatchCount: number;
+  attendedCount: number;
+  noShowCount: number;
+  reportCount: number;
+};
+
+type AdminUserHistoryItem = {
+  id: string;
+  action: "resolve" | "dismiss" | "suspend" | "unsuspend";
+  reason: string | null;
+  createdAt: string;
+  reportId: string | null;
+  moderatorName: string;
+};
+
+type AdminUserSearchResponse = {
+  items: AdminUserSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
 type MatchRoomParticipant = {
   id: string;
   requestId: string;
@@ -829,6 +866,20 @@ export default function Home() {
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [adminOverviewLoading, setAdminOverviewLoading] = useState(false);
   const [adminOverviewError, setAdminOverviewError] = useState("");
+  const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
+  const [adminUsersTotal, setAdminUsersTotal] = useState(0);
+  const [adminUsersLoading, setAdminUsersLoading] = useState(false);
+  const [adminUsersError, setAdminUsersError] = useState("");
+  const [adminUserQuery, setAdminUserQuery] = useState("");
+  const [adminUserStatus, setAdminUserStatus] = useState<"all" | "active" | "suspended">("all");
+  const [selectedAdminUserId, setSelectedAdminUserId] = useState<string | null>(null);
+  const [adminUserHistory, setAdminUserHistory] = useState<AdminUserHistoryItem[]>([]);
+  const [adminUserHistoryLoading, setAdminUserHistoryLoading] = useState(false);
+  const [adminUserActionTarget, setAdminUserActionTarget] = useState<AdminUserSummary | null>(null);
+  const [adminActionReason, setAdminActionReason] = useState("");
+  const [adminSuspensionDays, setAdminSuspensionDays] = useState<"1" | "7" | "30" | "indefinite">("7");
+  const [adminActionBusy, setAdminActionBusy] = useState(false);
+  const [adminActionError, setAdminActionError] = useState("");
   const [discoverView, setDiscoverView] = useState<DiscoverView>("list");
   const [matchSearch, setMatchSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilter>("this_week");
@@ -1368,11 +1419,127 @@ export default function Home() {
     setTeamMatchHistory(error || !Array.isArray(data) ? [] : data as MatchHistoryItem[]);
   }
 
+  async function loadAdminUsers(
+    query = adminUserQuery,
+    status = adminUserStatus,
+    offset = 0,
+    append = false,
+  ) {
+    setAdminUsersLoading(true);
+    setAdminUsersError("");
+    const { data, error } = await supabase.rpc("rpc_admin_search_users", {
+      p_query: query.trim() || null,
+      p_status: status,
+      p_limit: 50,
+      p_offset: offset,
+    });
+    setAdminUsersLoading(false);
+
+    if (error || !data) {
+      if (!append) setAdminUsers([]);
+      setAdminUsersError(copy("Users could not be loaded.", "အသုံးပြုသူများကို ဖွင့်မရပါ။"));
+      return;
+    }
+
+    const response = data as AdminUserSearchResponse;
+    const normalizedItems = response.items.map((account) => ({ ...account, isAdmin: account.isAdmin === true }));
+    setAdminUsers((current) => append ? [...current, ...normalizedItems] : normalizedItems);
+    setAdminUsersTotal(response.total);
+  }
+
+  async function loadAdminUserHistory(userId: string) {
+    if (selectedAdminUserId === userId) {
+      setSelectedAdminUserId(null);
+      setAdminUserHistory([]);
+      return;
+    }
+
+    setSelectedAdminUserId(userId);
+    setAdminUserHistory([]);
+    setAdminUserHistoryLoading(true);
+    const { data, error } = await supabase.rpc("rpc_admin_get_user_history", {
+      p_user_id: userId,
+      p_limit: 50,
+    });
+    setAdminUserHistoryLoading(false);
+    setAdminUserHistory(error || !Array.isArray(data) ? [] : data as AdminUserHistoryItem[]);
+  }
+
+  function searchAdminUsers(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void loadAdminUsers(adminUserQuery, adminUserStatus, 0, false);
+  }
+
+  function filterAdminUsers(status: "all" | "active" | "suspended") {
+    setAdminUserStatus(status);
+    setSelectedAdminUserId(null);
+    setAdminUserHistory([]);
+    void loadAdminUsers(adminUserQuery, status, 0, false);
+  }
+
+  function openAdminUserAction(target: AdminUserSummary) {
+    setAdminUserActionTarget(target);
+    setAdminActionReason("");
+    setAdminSuspensionDays("7");
+    setAdminActionError("");
+  }
+
+  async function submitAdminUserAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!adminUserActionTarget || !user) return;
+    const reason = adminActionReason.trim();
+    if (reason.length < 10) {
+      setAdminActionError(copy("Write at least 10 characters explaining this action.", "အရေးယူရသည့်အကြောင်းကို အနည်းဆုံး စာလုံး ၁၀ လုံး ရေးပါ။"));
+      return;
+    }
+
+    const action = adminUserActionTarget.status === "suspended" ? "reactivate" : "suspend";
+    setAdminActionBusy(true);
+    setAdminActionError("");
+    const { error } = await supabase.rpc("rpc_admin_set_user_status", {
+      p_user_id: adminUserActionTarget.id,
+      p_action: action,
+      p_reason: reason,
+      p_suspension_days: action === "suspend" && adminSuspensionDays !== "indefinite"
+        ? Number(adminSuspensionDays)
+        : null,
+    });
+    setAdminActionBusy(false);
+
+    if (error) {
+      const message = error.message;
+      setAdminActionError(message.includes("cannot_moderate_self")
+        ? copy("You cannot change your own admin account.", "မိမိအက်ဒမင်အကောင့်ကို မိမိဘာသာ ပြောင်း၍မရပါ။")
+        : message.includes("cannot_moderate_admin")
+          ? copy("Admin accounts are protected from suspension.", "အက်ဒမင်အကောင့်များကို ဆိုင်းငံ့၍မရပါ။")
+          : copy("The account status could not be changed.", "အကောင့်အခြေအနေကို ပြောင်း၍မရပါ။"));
+      return;
+    }
+
+    const targetId = adminUserActionTarget.id;
+    setAdminUserActionTarget(null);
+    setAdminActionReason("");
+    notify(action === "suspend"
+      ? copy("Account suspended and added to the audit history.", "အကောင့်ဆိုင်းငံ့ပြီး မှတ်တမ်းတွင် သိမ်းထားပါပြီ။")
+      : copy("Account reactivated and added to the audit history.", "အကောင့်ပြန်ဖွင့်ပြီး မှတ်တမ်းတွင် သိမ်းထားပါပြီ။"));
+    const { data: refreshedOverview } = await supabase.rpc("rpc_get_admin_overview");
+    if (refreshedOverview) setAdminOverview(refreshedOverview as AdminOverview);
+    await loadAdminUsers(adminUserQuery, adminUserStatus, 0, false);
+    if (selectedAdminUserId === targetId) {
+      setSelectedAdminUserId(null);
+      setAdminUserHistory([]);
+    }
+  }
+
   async function loadAdminOverview(currentUser: User | null, showLoading = false) {
     if (!currentUser) {
       setAdminOverview(null);
       setAdminOverviewLoading(false);
       setAdminOverviewError("");
+      setAdminUsers([]);
+      setAdminUsersTotal(0);
+      setSelectedAdminUserId(null);
+      setAdminUserHistory([]);
       return;
     }
 
@@ -1389,6 +1556,7 @@ export default function Home() {
 
     setAdminOverview(data as AdminOverview);
     setAdminOverviewError("");
+    void loadAdminUsers(adminUserQuery, adminUserStatus, 0, false);
   }
 
   useEffect(() => {
@@ -2662,6 +2830,12 @@ export default function Home() {
     setAdminOverview(null);
     setAdminOverviewLoading(false);
     setAdminOverviewError("");
+    setAdminUsers([]);
+    setAdminUsersTotal(0);
+    setAdminUsersError("");
+    setSelectedAdminUserId(null);
+    setAdminUserHistory([]);
+    setAdminUserActionTarget(null);
     setActiveTab("explore");
     notify(language === "MM" ? "အကောင့်ထွက်ပြီးပါပြီ" : "Signed out");
   }
@@ -3493,6 +3667,95 @@ export default function Home() {
             <article className="admin-metric-card orange"><span>{copy("NO-SHOW RATE", "မလာသူ နှုန်း")}</span><b>{adminOverview.attendance.noShowRate}%</b><small>{adminOverview.attendance.noShows} {copy("recorded no-shows", "မလာသူ မှတ်တမ်း")}</small></article>
           </div>
 
+          <section className="admin-user-manager">
+            <div className="admin-user-heading">
+              <div>
+                <span>{copy("USER MANAGEMENT", "အသုံးပြုသူ စီမံခန့်ခွဲမှု")}</span>
+                <h2>{copy("FIND AND REVIEW ACCOUNTS", "အကောင့်များကို ရှာဖွေစစ်ဆေးရန်")}</h2>
+                <p>{copy(
+                  "Search account names or emails. Private contact details and authentication secrets are never shown here.",
+                  "အကောင့်အမည် သို့မဟုတ် အီးမေးလ်ဖြင့် ရှာနိုင်ပါသည်။ ကိုယ်ပိုင်ဆက်သွယ်ရန်နှင့် အကောင့်လုံခြုံရေးအချက်အလက်များကို ဤနေရာတွင် မပြပါ။",
+                )}</p>
+              </div>
+              <b>{adminUsersTotal}</b>
+            </div>
+
+            <form className="admin-user-search" onSubmit={searchAdminUsers}>
+              <label>
+                <span>{copy("NAME OR EMAIL", "အမည် သို့မဟုတ် အီးမေးလ်")}</span>
+                <input
+                  type="search"
+                  maxLength={100}
+                  value={adminUserQuery}
+                  onChange={(event) => setAdminUserQuery(event.target.value)}
+                  placeholder={copy("Search accounts…", "အကောင့်ရှာရန်…")}
+                />
+              </label>
+              <button type="submit" disabled={adminUsersLoading}>{copy("SEARCH →", "ရှာမည် →")}</button>
+            </form>
+
+            <div className="admin-user-filters" aria-label={copy("Account status filters", "အကောင့်အခြေအနေ စစ်ထုတ်ရန်")}>
+              {(["all", "active", "suspended"] as const).map((status) => <button
+                type="button"
+                key={status}
+                className={adminUserStatus === status ? "active" : ""}
+                onClick={() => filterAdminUsers(status)}
+              >{status === "all" ? copy("ALL ACCOUNTS", "အကောင့်အားလုံး") : status === "active" ? copy("ACTIVE", "အသုံးပြုနိုင်") : copy("SUSPENDED", "ဆိုင်းငံ့ထား")}</button>)}
+            </div>
+
+            {adminUsersError && <div className="admin-error" role="alert">{adminUsersError}</div>}
+            {adminUsersLoading && adminUsers.length === 0 && <div className="admin-user-empty">{copy("Loading accounts…", "အကောင့်များ ဖွင့်နေသည်…")}</div>}
+            {!adminUsersLoading && adminUsers.length === 0 && !adminUsersError && <div className="admin-user-empty"><b>{copy("NO ACCOUNTS FOUND", "အကောင့် မတွေ့ပါ")}</b><span>{copy("Try a different name, email, or status.", "အခြားအမည်၊ အီးမေးလ် သို့မဟုတ် အခြေအနေဖြင့် ရှာကြည့်ပါ။")}</span></div>}
+
+            <div className="admin-user-list">
+              {adminUsers.map((account) => <article className={`admin-user-card ${account.status}`} key={account.id}>
+                <div className="admin-user-identity">
+                  <div className="admin-user-avatar">{account.photoUrl ? <img src={account.photoUrl} alt="" /> : account.displayName.slice(0, 1).toUpperCase()}</div>
+                  <div>
+                    <div className="admin-user-title"><h3>{account.displayName}</h3>{account.isAdmin && <span className="admin-badge protected">{copy("ADMIN", "အက်ဒမင်")}</span>}<span className={`admin-badge ${account.status}`}>{account.status === "suspended" ? copy("SUSPENDED", "ဆိုင်းငံ့") : copy("ACTIVE", "အသုံးပြုနိုင်")}</span></div>
+                    <p>{account.email ?? copy("No email", "အီးမေးလ်မရှိ")} {account.emailVerified ? "✓" : ""}</p>
+                    <small>{account.township ?? copy("Township not set", "မြို့နယ် မသတ်မှတ်ရသေး")} · {copy("Joined", "စတင်ခဲ့")} {new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(account.createdAt))}</small>
+                  </div>
+                </div>
+
+                <div className="admin-user-stats">
+                  <div><b>{account.teamCount}</b><span>{copy("TEAMS", "အသင်း")}</span></div>
+                  <div><b>{account.hostedMatchCount}</b><span>{copy("HOSTED", "စီစဉ်ပွဲ")}</span></div>
+                  <div><b>{account.attendedCount}</b><span>{copy("ATTENDED", "တက်ရောက်")}</span></div>
+                  <div><b>{account.noShowCount}</b><span>{copy("NO-SHOWS", "မလာ")}</span></div>
+                  <div><b>{account.reportCount}</b><span>{copy("REPORTS", "တိုင်ကြား")}</span></div>
+                </div>
+
+                <div className="admin-user-meta">
+                  <div><span>{copy("LAST SIGN-IN", "နောက်ဆုံးဝင်ချိန်")}</span><b>{account.lastSignInAt ? new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Yangon" }).format(new Date(account.lastSignInAt)) : copy("Never", "မဝင်ရသေး")}</b></div>
+                  <div><span>{copy("STATUS DETAIL", "အခြေအနေ အသေးစိတ်")}</span><b>{account.status === "suspended" ? account.suspendedUntil ? copy(`Until ${new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(account.suspendedUntil))}`, `${new Intl.DateTimeFormat("my-MM", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(account.suspendedUntil))} အထိ`) : copy("Until manually reactivated", "ကိုယ်တိုင် ပြန်ဖွင့်သည်အထိ") : copy("Account can use the app", "အက်ပ်ကို အသုံးပြုနိုင်သည်")}</b></div>
+                </div>
+
+                {account.moderationReason && <div className="admin-user-reason"><span>{copy("LATEST MODERATION REASON", "နောက်ဆုံး အရေးယူရသည့်အကြောင်း")}</span><p>{account.moderationReason}</p></div>}
+
+                <div className="admin-user-actions">
+                  <button type="button" onClick={() => loadAdminUserHistory(account.id)}>{selectedAdminUserId === account.id ? copy("HIDE HISTORY", "မှတ်တမ်းပိတ်မည်") : copy("VIEW AUDIT HISTORY", "အရေးယူမှုမှတ်တမ်း ကြည့်မည်")}</button>
+                  <button
+                    type="button"
+                    className={account.status === "suspended" ? "reactivate" : "danger"}
+                    disabled={account.isAdmin}
+                    onClick={() => openAdminUserAction(account)}
+                  >{account.isAdmin ? copy("PROTECTED ADMIN", "ကာကွယ်ထားသော အက်ဒမင်") : account.status === "suspended" ? copy("REACTIVATE ACCOUNT", "အကောင့် ပြန်ဖွင့်မည်") : copy("SUSPEND ACCOUNT", "အကောင့် ဆိုင်းငံ့မည်")}</button>
+                </div>
+
+                {selectedAdminUserId === account.id && <div className="admin-audit-history">
+                  <div className="admin-audit-heading"><span>{copy("APPEND-ONLY AUDIT HISTORY", "ပြင်ဖျက်မရသော အရေးယူမှုမှတ်တမ်း")}</span><b>{adminUserHistory.length}</b></div>
+                  {adminUserHistoryLoading ? <p>{copy("Loading history…", "မှတ်တမ်း ဖွင့်နေသည်…")}</p> : adminUserHistory.length === 0 ? <p>{copy("No moderation actions recorded for this account.", "ဤအကောင့်အတွက် အရေးယူမှုမှတ်တမ်း မရှိပါ။")}</p> : <div>{adminUserHistory.map((history) => <article key={history.id}>
+                    <span className={`admin-audit-action ${history.action}`}>{history.action === "suspend" ? copy("SUSPENDED", "ဆိုင်းငံ့") : history.action === "unsuspend" ? copy("REACTIVATED", "ပြန်ဖွင့်") : history.action === "resolve" ? copy("REPORT RESOLVED", "တိုင်ကြားချက် ဖြေရှင်း") : copy("REPORT DISMISSED", "တိုင်ကြားချက် ပယ်ဖျက်")}</span>
+                    <div><b>{history.reason ?? copy("No private notes recorded.", "သီးသန့်မှတ်ချက် မရှိပါ။")}</b><small>{history.moderatorName} · {new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Yangon" }).format(new Date(history.createdAt))}</small></div>
+                  </article>)}</div>}
+                </div>}
+              </article>)}
+            </div>
+
+            {adminUsers.length < adminUsersTotal && <button className="admin-load-more" disabled={adminUsersLoading} onClick={() => loadAdminUsers(adminUserQuery, adminUserStatus, adminUsers.length, true)}>{adminUsersLoading ? copy("LOADING…", "ဖွင့်နေသည်…") : copy("LOAD MORE ACCOUNTS", "နောက်ထပ်အကောင့်များ ဖွင့်မည်")}</button>}
+          </section>
+
           <div className="admin-overview-grid">
             <article className="admin-panel">
               <header><span>{copy("30-DAY PULSE", "ရက် ၃၀ အခြေအနေ")}</span><b>30</b></header>
@@ -3536,6 +3799,33 @@ export default function Home() {
               </div>
             </article>
           </div>
+
+          {adminUserActionTarget && <div className="modal-backdrop" role="presentation" onMouseDown={() => !adminActionBusy && setAdminUserActionTarget(null)}>
+            <section className="admin-action-modal" role="dialog" aria-modal="true" aria-labelledby="admin-action-title" onMouseDown={(event) => event.stopPropagation()}>
+              <button className="modal-close" type="button" disabled={adminActionBusy} onClick={() => setAdminUserActionTarget(null)} aria-label={copy("Close account action", "အကောင့်အရေးယူမှု ပိတ်မည်")}>×</button>
+              <span className="section-kicker">{adminUserActionTarget.status === "suspended" ? copy("REACTIVATE ACCOUNT", "အကောင့် ပြန်ဖွင့်ရန်") : copy("SUSPEND ACCOUNT", "အကောင့် ဆိုင်းငံ့ရန်")}</span>
+              <h2 id="admin-action-title">{adminUserActionTarget.displayName}</h2>
+              <p>{adminUserActionTarget.status === "suspended" ? copy("Restore this account's access to protected app actions.", "ဤအကောင့်ကို ကာကွယ်ထားသော အက်ပ်လုပ်ဆောင်ချက်များ ပြန်အသုံးပြုခွင့်ပေးမည်။") : copy("Block this account from protected app actions. The reason and administrator will be permanently audited.", "ဤအကောင့်ကို ကာကွယ်ထားသော အက်ပ်လုပ်ဆောင်ချက်များမှ ရပ်တန့်မည်။ အကြောင်းပြချက်နှင့် အက်ဒမင်ကို အမြဲတမ်း မှတ်တမ်းတင်ထားမည်။")}</p>
+              <form onSubmit={submitAdminUserAction}>
+                {adminUserActionTarget.status === "active" && <label>
+                  {copy("SUSPENSION LENGTH", "ဆိုင်းငံ့မည့်ကာလ")}
+                  <select value={adminSuspensionDays} onChange={(event) => setAdminSuspensionDays(event.target.value as typeof adminSuspensionDays)}>
+                    <option value="1">{copy("1 day", "၁ ရက်")}</option>
+                    <option value="7">{copy("7 days", "၇ ရက်")}</option>
+                    <option value="30">{copy("30 days", "ရက် ၃၀")}</option>
+                    <option value="indefinite">{copy("Until manually reactivated", "ကိုယ်တိုင် ပြန်ဖွင့်သည်အထိ")}</option>
+                  </select>
+                </label>}
+                <label>
+                  {copy("REQUIRED REASON", "လိုအပ်သော အကြောင်းပြချက်")}
+                  <textarea required minLength={10} maxLength={1000} value={adminActionReason} onChange={(event) => setAdminActionReason(event.target.value)} placeholder={copy("Explain why this account status is changing…", "ဤအကောင့်အခြေအနေ ပြောင်းရသည့်အကြောင်း ရေးပါ…")} />
+                  <small>{adminActionReason.trim().length}/1000 · {copy("minimum 10 characters", "အနည်းဆုံး စာလုံး ၁၀ လုံး")}</small>
+                </label>
+                {adminActionError && <div className="admin-error" role="alert">{adminActionError}</div>}
+                <button type="submit" className={adminUserActionTarget.status === "suspended" ? "reactivate" : "danger"} disabled={adminActionBusy}>{adminActionBusy ? copy("SAVING…", "သိမ်းနေသည်…") : adminUserActionTarget.status === "suspended" ? copy("CONFIRM REACTIVATION", "ပြန်ဖွင့်မှု အတည်ပြုမည်") : copy("CONFIRM SUSPENSION", "ဆိုင်းငံ့မှု အတည်ပြုမည်")}</button>
+              </form>
+            </section>
+          </div>}
         </section>
       )}
 
