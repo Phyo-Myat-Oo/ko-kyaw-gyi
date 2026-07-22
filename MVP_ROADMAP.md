@@ -169,18 +169,20 @@ Primary home-screen action: **Find a match near you.**
 
 ### 10. Admin Dashboard
 
+- `[x]` Protected admin-only dashboard access
+- `[x]` Bilingual operational overview
 - `[ ]` Manage users
 - `[ ]` Manage teams
 - `[ ]` Manage matches
 - `[ ]` Manage venues
-- `[ ]` Review reports
-- `[ ]` Suspend abusive accounts
+- `[x]` Review reports
+- `[x]` Suspend abusive accounts
 - `[ ]` Manage township data
 - `[ ]` Manage venue data
-- `[ ]` View activity metrics
-- `[ ]` View completed match metrics
-- `[ ]` View cancellation metrics
-- `[ ]` View no-show metrics
+- `[x]` View activity metrics
+- `[x]` View completed match metrics
+- `[x]` View cancellation metrics
+- `[x]` View no-show metrics
 
 ## Phase 2
 
@@ -219,8 +221,8 @@ Primary home-screen action: **Find a match near you.**
 
 ## Next Slice
 
-Build the first **Admin Dashboard** slice:
+Build the next **Admin Dashboard** management slice:
 
-- `[ ]` Add admin-only user, team, match, and venue management
-- `[ ]` Expand moderation review and suspension controls
-- `[ ]` Add activity, cancellation, completion, and no-show metrics
+- `[ ]` Add searchable user management and account-status controls
+- `[ ]` Add team and match moderation controls
+- `[ ]` Add venue and MIMU township-data management

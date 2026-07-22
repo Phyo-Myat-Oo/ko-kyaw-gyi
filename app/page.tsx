@@ -67,6 +67,29 @@ type MatchHistoryItem = {
   roomAccessible: boolean;
 };
 
+type AdminOverview = {
+  generatedAt: string;
+  users: { total: number; new7Days: number; new30Days: number; emailVerified: number; suspended: number };
+  teams: { total: number; active: number; new30Days: number; lookingForPlayers: number };
+  matches: {
+    total: number;
+    upcoming: number;
+    completed: number;
+    cancelled: number;
+    disputed: number;
+    new30Days: number;
+    completed30Days: number;
+    cancelled30Days: number;
+    venues: number;
+    townships: number;
+    playedResults: number;
+    noContests: number;
+    awaitingResult: number;
+  };
+  attendance: { attended: number; noShows: number; excused: number; pending: number; noShowRate: number };
+  reports: { total: number; open: number; reviewing: number; resolved30Days: number };
+};
+
 type MatchRoomParticipant = {
   id: string;
   requestId: string;
@@ -803,6 +826,9 @@ export default function Home() {
   const [matchRoomLoading, setMatchRoomLoading] = useState(false);
   const [matchRoomBusy, setMatchRoomBusy] = useState("");
   const [activeTab, setActiveTab] = useState("explore");
+  const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
+  const [adminOverviewLoading, setAdminOverviewLoading] = useState(false);
+  const [adminOverviewError, setAdminOverviewError] = useState("");
   const [discoverView, setDiscoverView] = useState<DiscoverView>("list");
   const [matchSearch, setMatchSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilter>("this_week");
@@ -1342,6 +1368,29 @@ export default function Home() {
     setTeamMatchHistory(error || !Array.isArray(data) ? [] : data as MatchHistoryItem[]);
   }
 
+  async function loadAdminOverview(currentUser: User | null, showLoading = false) {
+    if (!currentUser) {
+      setAdminOverview(null);
+      setAdminOverviewLoading(false);
+      setAdminOverviewError("");
+      return;
+    }
+
+    if (showLoading) setAdminOverviewLoading(true);
+    const { data, error } = await supabase.rpc("rpc_get_admin_overview");
+    setAdminOverviewLoading(false);
+
+    if (error || !data) {
+      const accessDenied = error?.message?.includes("admin_required");
+      if (accessDenied || !showLoading) setAdminOverview(null);
+      setAdminOverviewError(accessDenied ? "" : copy("Could not load the admin overview.", "အက်ဒမင် အခြေအနေကို ဖွင့်မရပါ။"));
+      return;
+    }
+
+    setAdminOverview(data as AdminOverview);
+    setAdminOverviewError("");
+  }
+
   useEffect(() => {
     let mounted = true;
     setMatchesLoading(true);
@@ -1368,6 +1417,7 @@ export default function Home() {
       loadTeamChallenges(data.user);
       loadNotifications(data.user);
       loadMyMatchHistory(data.user);
+      loadAdminOverview(data.user);
     });
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -1381,6 +1431,7 @@ export default function Home() {
       loadTeamChallenges(nextUser);
       loadNotifications(nextUser);
       loadMyMatchHistory(nextUser);
+      loadAdminOverview(nextUser);
     });
 
     async function loadMatches() {
@@ -2608,6 +2659,9 @@ export default function Home() {
     setNotifications([]);
     setNotificationsOpen(false);
     setNotificationsUnavailable(false);
+    setAdminOverview(null);
+    setAdminOverviewLoading(false);
+    setAdminOverviewError("");
     setActiveTab("explore");
     notify(language === "MM" ? "အကောင့်ထွက်ပြီးပါပြီ" : "Signed out");
   }
@@ -2852,12 +2906,13 @@ export default function Home() {
     notify(copy("Your match is live", "သင့်ပွဲကို တင်ပြီးပါပြီ"));
   }
 
-  const navItems = [
+  const navItems: [string, string, string][] = [
     ["explore", "⌂", t("Explore")],
     ["teams", "♟", t("Teams")],
     ["create", "+", t("Create")],
     ["matches", "▣", t("Matches")],
     ["profile", "●", t("Profile")],
+    ...(adminOverview ? [["admin", "⚙", copy("Admin", "အက်ဒမင်")] as [string, string, string]] : []),
   ];
 
   function navigate(tab: string) {
@@ -2866,8 +2921,12 @@ export default function Home() {
       openCreate();
       return;
     }
-    if (!user && ["matches", "teams", "profile"].includes(tab)) {
+    if (!user && ["matches", "teams", "profile", "admin"].includes(tab)) {
       openAuth("signin");
+      return;
+    }
+    if (tab === "admin" && !adminOverview) {
+      notify(copy("Admin access is required.", "အက်ဒမင် ခွင့်ပြုချက် လိုအပ်ပါသည်။"));
       return;
     }
     setActiveTab(tab);
@@ -2914,6 +2973,7 @@ export default function Home() {
           <button className={activeTab === "explore" ? "active" : ""} onClick={() => navigate("explore")}>{t("Find matches")}</button>
           <button className={activeTab === "teams" ? "active" : ""} onClick={() => navigate("teams")}>{t("Teams")}</button>
           <button className={activeTab === "matches" ? "active" : ""} onClick={() => navigate("matches")}>{t("My matches")}</button>
+          {adminOverview && <button className={activeTab === "admin" ? "active" : ""} onClick={() => navigate("admin")}>{copy("Admin", "အက်ဒမင်")}</button>}
         </nav>
 
         <div className="top-actions">
@@ -3398,6 +3458,87 @@ export default function Home() {
         </section>
       )}
 
+      {activeTab === "admin" && adminOverview && (
+        <section className="standalone-view admin-dashboard">
+          <div className="admin-hero">
+            <div>
+              <span className="section-kicker">{copy("ADMIN CONTROL ROOM", "အက်ဒမင် ထိန်းချုပ်ခန်း")}</span>
+              <h1>{copy("OPERATION OVERVIEW", "လုပ်ငန်း အခြေအနေ")}</h1>
+              <p>{copy(
+                "A live, privacy-safe view of Ko Kyaw Gyi's people, teams, matches, and trust signals.",
+                "ကိုကျော်ကြီး၏ အသုံးပြုသူများ၊ အသင်းများ၊ ပွဲများနှင့် ယုံကြည်မှုအခြေအနေကို ကိုယ်ရေးလုံခြုံမှုရှိစွာ တစ်နေရာတည်းတွင် ကြည့်နိုင်ပါသည်။",
+              )}</p>
+            </div>
+            <div className="admin-refresh-block">
+              <small>{copy("UPDATED", "နောက်ဆုံးဖွင့်ချိန်")}</small>
+              <b>{new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: "Asia/Yangon",
+              }).format(new Date(adminOverview.generatedAt))}</b>
+              <button disabled={adminOverviewLoading} onClick={() => loadAdminOverview(user, true)}>
+                {adminOverviewLoading ? copy("REFRESHING…", "ပြန်ဖွင့်နေသည်…") : copy("REFRESH DATA ↻", "အချက်အလက် ပြန်ဖွင့်မည် ↻")}
+              </button>
+            </div>
+          </div>
+
+          {adminOverviewError && <div className="admin-error" role="alert">{adminOverviewError}</div>}
+
+          <div className="admin-metric-grid">
+            <article className="admin-metric-card lime"><span>{copy("USERS", "အသုံးပြုသူများ")}</span><b>{adminOverview.users.total}</b><small>+{adminOverview.users.new7Days} {copy("this week", "ယခုအပတ်")}</small></article>
+            <article className="admin-metric-card"><span>{copy("ACTIVE TEAMS", "လှုပ်ရှားနေသော အသင်းများ")}</span><b>{adminOverview.teams.active}</b><small>{adminOverview.teams.total} {copy("total", "စုစုပေါင်း")}</small></article>
+            <article className="admin-metric-card blue"><span>{copy("UPCOMING", "လာမည့်ပွဲများ")}</span><b>{adminOverview.matches.upcoming}</b><small>{copy("open or scheduled", "ဖွင့်ထား သို့မဟုတ် စီစဉ်ထား")}</small></article>
+            <article className="admin-metric-card"><span>{copy("COMPLETED", "ပြီးဆုံးပွဲများ")}</span><b>{adminOverview.matches.completed}</b><small>{adminOverview.matches.completed30Days} {copy("in 30 days", "ရက် ၃၀ အတွင်း")}</small></article>
+            <article className="admin-metric-card orange"><span>{copy("CANCELLED", "ဖျက်သိမ်းပွဲများ")}</span><b>{adminOverview.matches.cancelled}</b><small>{adminOverview.matches.cancelled30Days} {copy("in 30 days", "ရက် ၃၀ အတွင်း")}</small></article>
+            <article className="admin-metric-card orange"><span>{copy("NO-SHOW RATE", "မလာသူ နှုန်း")}</span><b>{adminOverview.attendance.noShowRate}%</b><small>{adminOverview.attendance.noShows} {copy("recorded no-shows", "မလာသူ မှတ်တမ်း")}</small></article>
+          </div>
+
+          <div className="admin-overview-grid">
+            <article className="admin-panel">
+              <header><span>{copy("30-DAY PULSE", "ရက် ၃၀ အခြေအနေ")}</span><b>30</b></header>
+              <div className="admin-stat-list">
+                <div><span>{copy("New users", "အသုံးပြုသူအသစ်")}</span><b>{adminOverview.users.new30Days}</b></div>
+                <div><span>{copy("New teams", "အသင်းအသစ်")}</span><b>{adminOverview.teams.new30Days}</b></div>
+                <div><span>{copy("New matches", "ပွဲအသစ်")}</span><b>{adminOverview.matches.new30Days}</b></div>
+                <div><span>{copy("Completed matches", "ပြီးဆုံးပွဲ")}</span><b>{adminOverview.matches.completed30Days}</b></div>
+                <div><span>{copy("Cancelled matches", "ဖျက်သိမ်းပွဲ")}</span><b>{adminOverview.matches.cancelled30Days}</b></div>
+              </div>
+            </article>
+
+            <article className="admin-panel">
+              <header><span>{copy("MATCH HEALTH", "ပွဲ အခြေအနေ")}</span><b>{adminOverview.matches.total}</b></header>
+              <div className="admin-stat-list">
+                <div><span>{copy("Played results", "ကစားပြီး ရလဒ်")}</span><b>{adminOverview.matches.playedResults}</b></div>
+                <div><span>{copy("No contests", "ပွဲမဖြစ်ခဲ့")}</span><b>{adminOverview.matches.noContests}</b></div>
+                <div><span>{copy("Awaiting a result", "ရလဒ် စောင့်ဆိုင်း")}</span><b>{adminOverview.matches.awaitingResult}</b></div>
+                <div><span>{copy("Disputed", "ရလဒ် မကိုက်ညီ")}</span><b>{adminOverview.matches.disputed}</b></div>
+              </div>
+            </article>
+
+            <article className="admin-panel trust-panel">
+              <header><span>{copy("TRUST & SAFETY", "ယုံကြည်မှုနှင့် လုံခြုံရေး")}</span><b>{adminOverview.reports.open + adminOverview.reports.reviewing}</b></header>
+              <div className="admin-stat-list">
+                <div><span>{copy("Open reports", "ဖွင့်ထားသော တိုင်ကြားချက်")}</span><b>{adminOverview.reports.open}</b></div>
+                <div><span>{copy("Under review", "စစ်ဆေးနေသည်")}</span><b>{adminOverview.reports.reviewing}</b></div>
+                <div><span>{copy("Suspended users", "ဆိုင်းငံ့ထားသူ")}</span><b>{adminOverview.users.suspended}</b></div>
+                <div><span>{copy("Resolved in 30 days", "ရက် ၃၀ အတွင်း ဖြေရှင်းပြီး")}</span><b>{adminOverview.reports.resolved30Days}</b></div>
+              </div>
+              <button onClick={() => router.push("/safety")}>{copy("OPEN MODERATION CENTER →", "စိစစ်ရေးစင်တာ ဖွင့်မည် →")}</button>
+            </article>
+
+            <article className="admin-panel">
+              <header><span>{copy("DATA COVERAGE", "အချက်အလက် လွှမ်းခြုံမှု")}</span><b>KG</b></header>
+              <div className="admin-stat-list">
+                <div><span>{copy("Venues in matches", "ပွဲနေရာများ")}</span><b>{adminOverview.matches.venues}</b></div>
+                <div><span>{copy("Townships in matches", "ပွဲရှိ မြို့နယ်များ")}</span><b>{adminOverview.matches.townships}</b></div>
+                <div><span>{copy("Verified emails", "အတည်ပြု အီးမေးလ်များ")}</span><b>{adminOverview.users.emailVerified}</b></div>
+                <div><span>{copy("Teams seeking players", "ကစားသမားရှာနေသော အသင်း")}</span><b>{adminOverview.teams.lookingForPlayers}</b></div>
+              </div>
+            </article>
+          </div>
+        </section>
+      )}
+
       {activeTab === "profile" && (
         <section className="standalone-view profile-view">
           <div className="profile-hero">
@@ -3447,7 +3588,7 @@ export default function Home() {
         </section>
       )}
 
-      <nav className="mobile-nav" aria-label={language === "MM" ? "မိုဘိုင်း လမ်းညွှန်" : "Mobile navigation"}>
+      <nav className="mobile-nav" style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }} aria-label={language === "MM" ? "မိုဘိုင်း လမ်းညွှန်" : "Mobile navigation"}>
         {navItems.map(([id, icon, label]) => (
           <button className={`${activeTab === id ? "active" : ""} ${id === "create" ? "create" : ""}`} key={id} onClick={() => navigate(id)}>
             <span>{icon}</span><small>{label}</small>
