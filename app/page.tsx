@@ -2048,6 +2048,18 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const params = new URLSearchParams(window.location.search);
+      const requestedTab = params.get("tab");
+      if (requestedTab && ["explore", "teams", "matches", "profile"].includes(requestedTab)) {
+        setActiveTab(requestedTab);
+      }
+      if (params.get("panel") === "notifications") setNotificationsOpen(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
     if (sharedTeamCode) loadSharedTeam(sharedTeamCode);
   }, [sharedTeamCode]);
 

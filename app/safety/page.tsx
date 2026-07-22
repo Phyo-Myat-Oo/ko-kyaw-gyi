@@ -154,11 +154,35 @@ export default function SafetyPage() {
 
   return (
     <main className="safety-page" lang={language === "MM" ? "my" : "en"}>
-      <header className="safety-header">
-        <Link href="/">← {copy("KO KYAW GYI", "ကိုကျော်ကြီး")}</Link>
-        <div><button className="language" onClick={() => setLanguage(language === "EN" ? "MM" : "EN")}>{language === "EN" ? "မြန်မာ" : "EN"}</button></div>
+      <header className="topbar safety-topbar">
+        <Link className="brand" href="/" aria-label={copy("Ko Kyaw Gyi home", "ကိုကျော်ကြီး ပင်မစာမျက်နှာ")}>
+          <span className="brand-mark">KG</span>
+          <span>
+            <b>{copy("KO KYAW GYI", "ကိုကျော်ကြီး")}</b>
+            <small>{copy("MYANMAR FUTSAL", "မြန်မာ ဖူဆယ်")}</small>
+          </span>
+        </Link>
+
+        <nav className="desktop-nav" aria-label={copy("Primary navigation", "အဓိက လမ်းညွှန်")}>
+          <Link href="/?tab=explore">{copy("Find matches", "ပွဲရှာရန်")}</Link>
+          <Link href="/?tab=teams">{copy("Teams", "အသင်းများ")}</Link>
+          <Link href="/?tab=matches">{copy("My matches", "ကျွန်ုပ်၏ပွဲများ")}</Link>
+        </nav>
+
+        <div className="top-actions">
+          <button className="language" onClick={() => setLanguage(language === "EN" ? "MM" : "EN")} aria-label={copy("Change language", "ဘာသာစကားပြောင်းရန်")}>
+            {language === "EN" ? "မြန်မာ" : "EN"}
+          </button>
+          <div className="notification-menu">
+            <Link className="notification" href="/?panel=notifications" aria-label={copy("Notifications", "အသိပေးချက်များ")}>⌁</Link>
+          </div>
+          <Link className="avatar" href="/?tab=profile" aria-label={copy("Open profile", "ကိုယ်ရေးအကျဉ်းဖွင့်ရန်")}>
+            {user?.email?.slice(0, 1).toUpperCase() ?? "→"}
+          </Link>
+        </div>
       </header>
 
+      <div className="safety-content">
       <section className="safety-hero">
         <span>{copy("TRUST & SAFETY", "ယုံကြည်မှုနှင့် လုံခြုံရေး")}</span>
         <h1>{copy("YOUR FAIR PLAY RECORD", "သင့်မျှတစွာကစားမှု မှတ်တမ်း")}</h1>
@@ -208,6 +232,7 @@ export default function SafetyPage() {
       </div>}
 
       {feedback && <p className="room-page-error" role="status">{feedback}</p>}
+      </div>
     </main>
   );
 }
