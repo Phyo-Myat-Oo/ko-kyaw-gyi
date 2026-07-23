@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- Participant photos are remote Supabase uploads rendered in fixed-size avatar frames. */
+
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
@@ -262,8 +264,19 @@ export default function MatchRoomPage() {
   const [postMatchFeedback, setPostMatchFeedback] = useState("");
   const [resultForm, setResultForm] = useState<ResultForm>({ outcome: "played", homeScore: 0, awayScore: 0 });
   const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [mobileRoomSections, setMobileRoomSections] = useState({
+    logistics: false,
+    roster: false,
+    postMatch: false,
+    trust: false,
+    announcements: false,
+    inbox: false,
+  });
 
   const copy = (english: string, myanmar: string) => language === "MM" ? myanmar : english;
+  const toggleMobileRoomSection = (section: keyof typeof mobileRoomSections) => {
+    setMobileRoomSections((current) => ({ ...current, [section]: !current[section] }));
+  };
   const logisticsRegions = useMemo(() => Array.from(new Set(locations.map((location) => location.region))), [locations]);
   const logisticsDistricts = useMemo(
     () => Array.from(new Set(locations.filter((location) => location.region === logisticsForm.region).map((location) => location.district))),
@@ -704,16 +717,16 @@ export default function MatchRoomPage() {
   const captainRequests = room?.requests.filter((request) => request.status === "pending" || request.status === "waitlisted") ?? [];
   const countdown = match && now !== null ? countdownTo(match.startsAt, now) : null;
 
-  if (matchCancelled) return <main className="room-page"><div className="room-empty room-cancelled-state"><b>{copy("MATCH CANCELLED", "ပွဲပယ်ဖျက်ပြီးပါပြီ")}</b><p>{copy("Confirmed participants and pending requests have been notified.", "အတည်ပြုထားသော ပါဝင်သူများနှင့် စောင့်ဆိုင်းနေသော တောင်းဆိုချက်များကို အသိပေးပြီးပါပြီ။")}</p><Link href="/">{copy("BACK TO MATCHES", "ပွဲများသို့ ပြန်မည်")}</Link></div></main>;
-  if (loading) return <main className="room-page"><div className="room-loading">{copy("Loading match room…", "ပွဲခန်းဖွင့်နေသည်…")}</div></main>;
-  if (!match || !room) return <main className="room-page"><div className="room-empty"><b>{copy("MATCH ROOM UNAVAILABLE", "ပွဲခန်း မဖွင့်နိုင်ပါ")}</b><p>{error || copy("This match may be closed or no longer available.", "ဤပွဲသည် ပိတ်သွားနိုင်သည် သို့မဟုတ် မရရှိနိုင်တော့ပါ။")}</p><Link href="/">{copy("BACK TO MATCHES", "ပွဲများသို့ ပြန်သွားမည်")}</Link></div></main>;
+  if (matchCancelled) return <main id="main-content" className="room-page"><div className="room-empty room-cancelled-state"><b>{copy("MATCH CANCELLED", "ပွဲပယ်ဖျက်ပြီးပါပြီ")}</b><p>{copy("Confirmed participants and pending requests have been notified.", "အတည်ပြုထားသော ပါဝင်သူများနှင့် စောင့်ဆိုင်းနေသော တောင်းဆိုချက်များကို အသိပေးပြီးပါပြီ။")}</p><Link href="/">{copy("BACK TO MATCHES", "ပွဲများသို့ ပြန်မည်")}</Link></div></main>;
+  if (loading) return <main id="main-content" className="room-page"><div className="room-loading">{copy("Loading match room…", "ပွဲခန်းဖွင့်နေသည်…")}</div></main>;
+  if (!match || !room) return <main id="main-content" className="room-page"><div className="room-empty"><b>{copy("MATCH ROOM UNAVAILABLE", "ပွဲခန်း မဖွင့်နိုင်ပါ")}</b><p>{error || copy("This match may be closed or no longer available.", "ဤပွဲသည် ပိတ်သွားနိုင်သည် သို့မဟုတ် မရရှိနိုင်တော့ပါ။")}</p><Link href="/">{copy("BACK TO MATCHES", "ပွဲများသို့ ပြန်သွားမည်")}</Link></div></main>;
 
   const directionsHref = match.latitude !== null && match.longitude !== null
     ? `https://www.google.com/maps/dir/?api=1&destination=${match.latitude},${match.longitude}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${match.venue}, ${match.area}, Myanmar`)}`;
 
   return (
-    <main className="room-page" lang={language === "MM" ? "my" : "en"}>
+    <main id="main-content" className="room-page" lang={language === "MM" ? "my" : "en"}>
       <header className="room-page-header">
         <Link href="/" className="room-back">← {copy("ALL MATCHES", "ပွဲအားလုံး")}</Link>
         <button className="language" onClick={() => setLanguage(language === "EN" ? "MM" : "EN")} aria-label={language === "MM" ? "ဘာသာစကားပြောင်းရန်" : "Change language"}>{language === "EN" ? "မြန်မာ" : "EN"}</button>
@@ -741,10 +754,11 @@ export default function MatchRoomPage() {
             <div><span>{copy("FEE", "ကုန်ကျစရိတ်")}</span><b>{formatFee(match)}</b></div>
           </section>
 
-          {room.isManager && !postMatch?.ended && <section className="room-page-section room-logistics-panel">
+          {room.isManager && !postMatch?.ended && <section className={`room-page-section room-logistics-panel room-mobile-collapsible ${mobileRoomSections.logistics || logisticsOpen || cancelConfirmOpen ? "is-open" : ""}`}>
             <div className="room-section-title">
               <span>{copy("CAPTAIN CONTROLS", "အသင်းခေါင်းဆောင် ထိန်းချုပ်မှု")}</span>
               <h2>{copy("Match logistics", "ပွဲကွင်းနှင့် အချိန်")}</h2>
+              <button type="button" className="room-mobile-toggle" aria-expanded={mobileRoomSections.logistics || logisticsOpen || cancelConfirmOpen} onClick={() => toggleMobileRoomSection("logistics")}>{mobileRoomSections.logistics || logisticsOpen || cancelConfirmOpen ? "−" : "+"}<span className="sr-only">{copy("Toggle match logistics", "ပွဲကွင်းနှင့် အချိန် ဖွင့်ပိတ်ရန်")}</span></button>
             </div>
             <p className="room-muted">{copy("Venue or schedule changes automatically alert confirmed participants and pending requests.", "ကွင်း သို့မဟုတ် အချိန် ပြောင်းလဲမှုများကို အတည်ပြုထားသူများနှင့် စောင့်ဆိုင်းနေသော တောင်းဆိုချက်များအား အလိုအလျောက် အသိပေးပါမည်။")}</p>
 
@@ -772,8 +786,8 @@ export default function MatchRoomPage() {
             </div>}
           </section>}
 
-          <section className="room-page-section">
-            <div className="room-section-title"><span>{copy("CONFIRMED ROSTER", "အတည်ပြု ပါဝင်သူများ")}</span><h2>{room.confirmed.length} {copy("confirmed", "ဦး အတည်ပြုပြီး")}</h2></div>
+          <section className={`room-page-section room-mobile-collapsible ${mobileRoomSections.roster ? "is-open" : ""}`}>
+            <div className="room-section-title"><span>{copy("CONFIRMED ROSTER", "အတည်ပြု ပါဝင်သူများ")}</span><h2>{room.confirmed.length} {copy("confirmed", "ဦး အတည်ပြုပြီး")}</h2><button type="button" className="room-mobile-toggle" aria-expanded={mobileRoomSections.roster} onClick={() => toggleMobileRoomSection("roster")}>{mobileRoomSections.roster ? "−" : "+"}<span className="sr-only">{copy("Toggle confirmed roster", "အတည်ပြု လူစာရင်း ဖွင့်ပိတ်ရန်")}</span></button></div>
             <div className="room-page-roster">
               <div className="room-page-host"><span>{match.teamName.slice(0, 2).toUpperCase()}</span><b>{match.teamName}</b><small>{copy("HOST TEAM", "အိမ်ရှင်အသင်း")}</small></div>
               {room.confirmed.map((participant) => <div key={participant.id}><span>{participant.name.slice(0, 2).toUpperCase()}</span><b>{participant.name}</b><small>{participant.type === "team" ? copy("TEAM", "အသင်း") : copy("PLAYER", "ကစားသမား")}</small></div>)}
@@ -782,10 +796,11 @@ export default function MatchRoomPage() {
             </div>
           </section>
 
-          {(postMatchLoading || postMatch?.ended) && <section className="room-page-section post-match-panel">
+          {(postMatchLoading || postMatch?.ended) && <section className={`room-page-section post-match-panel room-mobile-collapsible ${mobileRoomSections.postMatch ? "is-open" : ""}`}>
             <div className="room-section-title">
               <span>{copy("POST-MATCH", "ပွဲပြီးနောက်")}</span>
               <h2>{copy("Result and player of the match", "ရလဒ်နှင့် ပွဲစဉ်အကောင်းဆုံးကစားသမား")}</h2>
+              <button type="button" className="room-mobile-toggle" aria-expanded={mobileRoomSections.postMatch} onClick={() => toggleMobileRoomSection("postMatch")}>{mobileRoomSections.postMatch ? "−" : "+"}<span className="sr-only">{copy("Toggle post-match tools", "ပွဲပြီးနောက် ကိရိယာများ ဖွင့်ပိတ်ရန်")}</span></button>
             </div>
 
             {postMatchLoading && <p className="room-muted">{copy("Loading the post-match desk…", "ပွဲပြီးနောက် အချက်အလက်များ ဖွင့်နေသည်…")}</p>}
@@ -851,10 +866,11 @@ export default function MatchRoomPage() {
             </>}
           </section>}
 
-          {user && <section className="room-page-section trust-match-panel">
+          {user && <section className={`room-page-section trust-match-panel room-mobile-collapsible ${mobileRoomSections.trust ? "is-open" : ""}`}>
             <div className="room-section-title">
               <span>{copy("TRUST & SAFETY", "ယုံကြည်မှုနှင့် လုံခြုံရေး")}</span>
               <h2>{copy("Fair play check", "မျှတစွာကစားမှု စစ်ဆေးချက်")}</h2>
+              <button type="button" className="room-mobile-toggle" aria-expanded={mobileRoomSections.trust} onClick={() => toggleMobileRoomSection("trust")}>{mobileRoomSections.trust ? "−" : "+"}<span className="sr-only">{copy("Toggle trust and safety tools", "ယုံကြည်မှုနှင့် လုံခြုံရေး ကိရိယာများ ဖွင့်ပိတ်ရန်")}</span></button>
             </div>
 
             {trustLoading && <p className="room-muted">{copy("Loading the match safety tools…", "ပွဲလုံခြုံရေးကိရိယာများ ဖွင့်နေသည်…")}</p>}
@@ -916,19 +932,19 @@ export default function MatchRoomPage() {
             </>}
           </section>}
 
-          <section className="room-page-section">
-            <div className="room-section-title"><span>{copy("ANNOUNCEMENTS", "ကြေညာချက်များ")}</span><h2>{copy("Match updates", "ပွဲအပ်ဒိတ်များ")}</h2></div>
+          <section className={`room-page-section room-mobile-collapsible ${mobileRoomSections.announcements ? "is-open" : ""}`}>
+            <div className="room-section-title"><span>{copy("ANNOUNCEMENTS", "ကြေညာချက်များ")}</span><h2>{copy("Match updates", "ပွဲအပ်ဒိတ်များ")}</h2><button type="button" className="room-mobile-toggle" aria-expanded={mobileRoomSections.announcements} onClick={() => toggleMobileRoomSection("announcements")}>{mobileRoomSections.announcements ? "−" : "+"}<span className="sr-only">{copy("Toggle announcements", "ကြေညာချက်များ ဖွင့်ပိတ်ရန်")}</span></button></div>
             {room.isManager && !postMatch?.ended && <form className="announcement-form" onSubmit={postAnnouncement}><textarea maxLength={600} value={announcementBody} onChange={(event) => setAnnouncementBody(event.target.value)} placeholder={copy("Share an update with everyone in this match room…", "ပွဲခန်းရှိသူများအား အပ်ဒိတ်တစ်ခု မျှဝေပါ…")} /><button disabled={actionBusy === "announcement"}>{actionBusy === "announcement" ? copy("POSTING…", "တင်နေသည်…") : copy("POST UPDATE", "အပ်ဒိတ်တင်မည်")}</button></form>}
             <div className="announcement-list">{room.announcements.length ? room.announcements.map((announcement) => <article key={announcement.id}><p>{announcement.body}</p><small>{announcement.author} · {formatDateTime(announcement.createdAt, language)}</small></article>) : <p className="room-muted">{copy("No announcements yet. The host team will post any changes here.", "ကြေညာချက်မရှိသေးပါ။ အိမ်ရှင်အသင်းမှ ပြောင်းလဲမှုများကို ဤနေရာတွင် တင်ပါမည်။")}</p>}</div>
           </section>
 
-          {room.isManager && <section className="room-page-section room-captain-inbox"><div className="room-section-title"><span>{copy("CAPTAIN INBOX", "ကပ္ပတိန် တောင်းဆိုချက်များ")}</span><h2>{copy("Join requests", "ပါဝင်ခွင့် တောင်းဆိုချက်များ")}</h2></div>{captainRequests.length ? <div className="room-page-request-list">{captainRequests.map((request) => <div key={request.id}><div><b>{request.name}</b><small>{request.type === "team" ? copy("Team request", "အသင်းတောင်းဆိုချက်") : copy("Player request", "ကစားသမားတောင်းဆိုချက်")} · {request.status === "waitlisted" ? copy("Waiting list", "စောင့်ဆိုင်းစာရင်း") : copy("Pending", "စောင့်နေသည်")}</small></div><div><button disabled={actionBusy === request.id} onClick={() => decideRequest(request.id, false)}>{copy("REJECT", "ငြင်းပယ်မည်")}</button><button disabled={actionBusy === request.id} onClick={() => decideRequest(request.id, true)}>{request.status === "waitlisted" ? copy("CONFIRM", "အတည်ပြုမည်") : copy("ACCEPT", "လက်ခံမည်")}</button></div></div>)}</div> : <p className="room-muted">{copy("No requests need a decision.", "ဆုံးဖြတ်ရန် တောင်းဆိုချက်မရှိပါ။")}</p>}</section>}
+          {room.isManager && <section className={`room-page-section room-captain-inbox room-mobile-collapsible ${mobileRoomSections.inbox ? "is-open" : ""}`}><div className="room-section-title"><span>{copy("CAPTAIN INBOX", "ကပ္ပတိန် တောင်းဆိုချက်များ")}</span><h2>{copy("Join requests", "ပါဝင်ခွင့် တောင်းဆိုချက်များ")} · {captainRequests.length}</h2><button type="button" className="room-mobile-toggle" aria-expanded={mobileRoomSections.inbox} onClick={() => toggleMobileRoomSection("inbox")}>{mobileRoomSections.inbox ? "−" : "+"}<span className="sr-only">{copy("Toggle join requests", "ပါဝင်ခွင့် တောင်းဆိုချက်များ ဖွင့်ပိတ်ရန်")}</span></button></div>{captainRequests.length ? <div className="room-page-request-list">{captainRequests.map((request) => <div key={request.id}><div><b>{request.name}</b><small>{request.type === "team" ? copy("Team request", "အသင်းတောင်းဆိုချက်") : copy("Player request", "ကစားသမားတောင်းဆိုချက်")} · {request.status === "waitlisted" ? copy("Waiting list", "စောင့်ဆိုင်းစာရင်း") : copy("Pending", "စောင့်နေသည်")}</small></div><div><button disabled={actionBusy === request.id} onClick={() => decideRequest(request.id, false)}>{copy("REJECT", "ငြင်းပယ်မည်")}</button><button disabled={actionBusy === request.id} onClick={() => decideRequest(request.id, true)}>{request.status === "waitlisted" ? copy("CONFIRM", "အတည်ပြုမည်") : copy("ACCEPT", "လက်ခံမည်")}</button></div></div>)}</div> : <p className="room-muted">{copy("No requests need a decision.", "ဆုံးဖြတ်ရန် တောင်းဆိုချက်မရှိပါ။")}</p>}</section>}
         </section>
 
         <aside className="room-page-sidebar">
           <section className="room-side-card venue-card"><span>{copy("VENUE", "ကွင်း")}</span><h2>{match.venue}</h2><p>{match.area}, Myanmar</p><a href={directionsHref} target="_blank" rel="noreferrer">⌖ {copy("GET DIRECTIONS", "လမ်းညွှန်ကြည့်မည်")}</a></section>
 
-          <section className="room-side-card">
+          <section className="room-side-card participation-card">
             <span>{copy("YOUR PARTICIPATION", "သင့်ပါဝင်မှု")}</span>
             {myRequest ? (
               <div className={`participation-state ${myRequest.status}`}>

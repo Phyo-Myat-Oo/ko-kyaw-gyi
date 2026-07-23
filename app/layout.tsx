@@ -25,7 +25,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children, modal }: Readonly<{ children: React.ReactNode; modal: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body><AppLanguageProvider>{children}{modal}</AppLanguageProvider></body>
+      <body>
+        <a className="skip-link" data-skip-link href="#main-content">Skip to main content</a>
+        <AppLanguageProvider>{children}{modal}</AppLanguageProvider>
+      </body>
     </html>
   );
 }
