@@ -3,12 +3,15 @@
 /* eslint-disable @next/next/no-img-element -- Participant photos are remote Supabase uploads rendered in fixed-size avatar frames. */
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
 import { useAppLanguage } from "@/lib/use-app-language";
 import { useFormControlNames } from "@/lib/use-form-control-names";
+
+const PostMatchPanel = dynamic(() => import("@/components/match-room/post-match-panel"));
 
 type Participant = {
   id: string;
@@ -813,76 +816,23 @@ export default function MatchRoomPage() {
             </div>
           </section>
 
-          {(postMatchLoading || postMatch?.ended) && <section className={`room-page-section post-match-panel room-mobile-collapsible ${mobileRoomSections.postMatch ? "is-open" : ""}`}>
-            <div className="room-section-title">
-              <span>{copy("POST-MATCH", "ပွဲပြီးနောက်")}</span>
-              <h2>{copy("Result and player of the match", "ရလဒ်နှင့် ပွဲစဉ်အကောင်းဆုံးကစားသမား")}</h2>
-              <button type="button" className="room-mobile-toggle" aria-expanded={mobileRoomSections.postMatch} onClick={() => toggleMobileRoomSection("postMatch")}>{mobileRoomSections.postMatch ? "−" : "+"}<span className="sr-only">{copy("Toggle post-match tools", "ပွဲပြီးနောက် ကိရိယာများ ဖွင့်ပိတ်ရန်")}</span></button>
-            </div>
-
-            {postMatchLoading && <p className="room-muted">{copy("Loading the post-match desk…", "ပွဲပြီးနောက် အချက်အလက်များ ဖွင့်နေသည်…")}</p>}
-
-            {postMatch && <>
-              <div className="post-match-scoreboard">
-                <div><small>{copy("HOME", "အိမ်ရှင်")}</small><b>{postMatch.homeTeam.name}</b></div>
-                <strong>{postMatch.officialResult?.outcome === "no_contest"
-                  ? copy("NO CONTEST", "ပွဲမဖြစ်ခဲ့")
-                  : postMatch.officialResult
-                    ? `${postMatch.officialResult.homeScore} — ${postMatch.officialResult.awayScore}`
-                    : copy("— : —", "— : —")}</strong>
-                <div><small>{copy("AWAY", "ဧည့်သည်")}</small><b>{postMatch.awayLabel}</b></div>
-              </div>
-
-              {postMatch.officialResult && <div className="post-match-official">
-                <b>✓ {postMatch.officialResult.outcome === "no_contest" ? copy("OFFICIAL NO CONTEST", "ပွဲမဖြစ်ခဲ့ကြောင်း အတည်ပြုပြီး") : copy("OFFICIAL RESULT", "အတည်ပြုရလဒ်")}</b>
-                <span>{copy(`Version ${postMatch.officialResult.version}`, `ဗားရှင်း ${postMatch.officialResult.version}`)} · {formatDateTime(postMatch.officialResult.confirmedAt, language)}</span>
-              </div>}
-
-              {postMatch.activeRound && <div className={`post-match-round ${postMatch.activeRound.state}`}>
-                <div><b>{postMatch.activeRound.state === "disputed" ? copy("RESULTS DO NOT MATCH", "ရလဒ်များ မကိုက်ညီပါ") : postMatch.activeRound.isCorrection ? copy("CORRECTION WAITING", "ပြင်ဆင်ချက် စောင့်နေသည်") : copy("WAITING FOR AGREEMENT", "နှစ်သင်းသဘောတူမှု စောင့်နေသည်")}</b><span>{copy(`Proposal version ${postMatch.activeRound.version}`, `အဆိုပြုဗားရှင်း ${postMatch.activeRound.version}`)}</span></div>
-                {postMatch.activeRound.proposals.length > 0 && <div className="post-match-proposals">{postMatch.activeRound.proposals.map((proposal) => <article key={`${proposal.teamId}-${proposal.revision}`}>
-                  <small>{proposal.teamName}{proposal.isMine ? copy(" · YOUR TEAM", " · သင့်အသင်း") : ""}</small>
-                  <b>{proposal.outcome === "no_contest" ? copy("No contest", "ပွဲမဖြစ်ခဲ့") : `${proposal.homeScore} — ${proposal.awayScore}`}</b>
-                </article>)}</div>}
-              </div>}
-
-              {postMatch.canSubmit && ((!postMatch.officialResult || postMatch.activeRound) || correctionOpen) && <form className="post-match-result-form" onSubmit={submitMatchResult}>
-                <div className="post-match-outcome-toggle">
-                  <button type="button" className={resultForm.outcome === "played" ? "active" : ""} onClick={() => setResultForm((current) => ({ ...current, outcome: "played" }))}>{copy("MATCH PLAYED", "ပွဲကစားခဲ့သည်")}</button>
-                  <button type="button" className={resultForm.outcome === "no_contest" ? "active" : ""} onClick={() => setResultForm((current) => ({ ...current, outcome: "no_contest" }))}>{copy("NO CONTEST", "ပွဲမဖြစ်ခဲ့")}</button>
-                </div>
-                {resultForm.outcome === "played" && <div className="post-match-score-inputs">
-                  <label>{postMatch.homeTeam.name}<input type="number" min="0" max="99" required value={resultForm.homeScore} onChange={(event) => setResultForm((current) => ({ ...current, homeScore: Math.max(0, Math.min(99, Number(event.target.value))) }))} /></label>
-                  <span>—</span>
-                  <label>{postMatch.awayLabel}<input type="number" min="0" max="99" required value={resultForm.awayScore} onChange={(event) => setResultForm((current) => ({ ...current, awayScore: Math.max(0, Math.min(99, Number(event.target.value))) }))} /></label>
-                </div>}
-                <div className="post-match-form-actions">
-                  {correctionOpen && <button type="button" onClick={() => setCorrectionOpen(false)}>{copy("CANCEL", "မလုပ်တော့")}</button>}
-                  <button type="submit" disabled={actionBusy === "result-submit" || actionBusy === "result-correction"}>{actionBusy.startsWith("result-") ? copy("SUBMITTING…", "တင်နေသည်…") : correctionOpen ? copy("PROPOSE CORRECTION", "ပြင်ဆင်ချက် အဆိုပြုမည်") : postMatch.activeRound ? copy("CONFIRM OR REVISE", "အတည်ပြု သို့မဟုတ် ပြင်မည်") : copy("SUBMIT RESULT", "ရလဒ်တင်မည်")}</button>
-                </div>
-              </form>}
-
-              {postMatch.officialResult && postMatch.canCorrect && !correctionOpen && <button className="post-match-correction-button" onClick={() => {
-                setResultForm({ outcome: postMatch.officialResult!.outcome, homeScore: postMatch.officialResult!.homeScore ?? 0, awayScore: postMatch.officialResult!.awayScore ?? 0 });
-                setCorrectionOpen(true);
-              }}>{copy("PROPOSE A RESULT CORRECTION", "ရလဒ်ပြင်ဆင်ချက် အဆိုပြုမည်")}</button>}
-
-              {postMatch.officialResult?.outcome === "played" && <div className="mvp-voting-panel">
-                <div><span>{copy("PLAYER OF THE MATCH", "ပွဲစဉ်အကောင်းဆုံးကစားသမား")}</span><h3>{postMatch.mvp.isClosed ? copy("Voting result", "မဲရလဒ်") : copy("Cast your vote", "သင့်မဲပေးပါ")}</h3></div>
-                {!postMatch.attendanceFinalizedAt && <p>{copy("MVP voting opens after attendance is finalized.", "တက်ရောက်မှုစာရင်း အပြီးသတ်ပြီးနောက် အကောင်းဆုံးကစားသမားမဲ ဖွင့်ပါမည်။")}</p>}
-                {postMatch.attendanceFinalizedAt && !postMatch.mvp.openedAt && <p>{copy("MVP voting is preparing to open.", "အကောင်းဆုံးကစားသမားမဲ ဖွင့်ရန် ပြင်ဆင်နေသည်။")}</p>}
-                {postMatch.mvp.isOpen && <>
-                  <p>{copy("Choose another attended player. Totals stay hidden until voting closes.", "တက်ရောက်ခဲ့သော အခြားကစားသမားတစ်ဦးကို ရွေးပါ။ မဲပိတ်ချိန်အထိ စုစုပေါင်းမဲကို ဖျောက်ထားပါမည်။")}</p>
-                  <div className="mvp-candidate-grid">{postMatch.mvp.candidates.filter((candidate) => !candidate.isMe).map((candidate) => <button className={postMatch.mvp.myVoteId === candidate.userId ? "active" : ""} disabled={actionBusy === `mvp-${candidate.userId}`} key={candidate.userId} onClick={() => voteForMvp(candidate)}><span>{candidate.photoUrl ? <img src={candidate.photoUrl} alt="" /> : candidate.name.slice(0, 2).toUpperCase()}</span><b>{candidate.name}</b><small>{postMatch.mvp.myVoteId === candidate.userId ? copy("YOUR VOTE", "သင့်မဲ") : copy("VOTE", "မဲပေးမည်")}</small></button>)}</div>
-                  <small>{copy("Voting closes", "မဲပိတ်ချိန်")} · {postMatch.mvp.closesAt ? formatDateTime(postMatch.mvp.closesAt, language) : ""}</small>
-                </>}
-                {postMatch.mvp.isClosed && <div className="mvp-winner-grid">{postMatch.mvp.winners.length ? postMatch.mvp.winners.map((winner) => <article key={winner.userId}><span>{winner.photoUrl ? <img src={winner.photoUrl} alt="" /> : winner.name.slice(0, 2).toUpperCase()}</span><div><small>{postMatch.mvp.winners.length > 1 ? copy("JOINT MVP", "ပူးတွဲအကောင်းဆုံး") : copy("MATCH MVP", "ပွဲစဉ်အကောင်းဆုံး")}</small><b>{winner.name}</b></div></article>) : <p>{copy("No MVP votes were cast.", "အကောင်းဆုံးကစားသမားမဲ မပေးခဲ့ပါ။")}</p>}</div>}
-              </div>}
-
-              {postMatchFeedback && <p className="room-success" role="status">{postMatchFeedback}</p>}
-            </>}
-          </section>}
-
+          <PostMatchPanel
+            loading={postMatchLoading}
+            state={postMatch}
+            isOpen={mobileRoomSections.postMatch}
+            copy={copy}
+            language={language}
+            resultForm={resultForm}
+            setResultForm={setResultForm}
+            correctionOpen={correctionOpen}
+            setCorrectionOpen={setCorrectionOpen}
+            actionBusy={actionBusy}
+            feedback={postMatchFeedback}
+            formatDateTime={formatDateTime}
+            onToggle={() => toggleMobileRoomSection("postMatch")}
+            onSubmit={submitMatchResult}
+            onVote={voteForMvp}
+          />
           {user && <section className={`room-page-section trust-match-panel room-mobile-collapsible ${mobileRoomSections.trust ? "is-open" : ""}`}>
             <div className="room-section-title">
               <span>{copy("TRUST & SAFETY", "ယုံကြည်မှုနှင့် လုံခြုံရေး")}</span>
