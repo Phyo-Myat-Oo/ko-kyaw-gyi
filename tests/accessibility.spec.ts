@@ -64,6 +64,93 @@ test("find matches list and map controls remain keyboard accessible", async ({ p
   await expectWcagAa(page);
 });
 
+test("mobile discovery keeps secondary content behind intentional controls", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+  await waitForApp(page);
+
+  await expect(page.locator(".hero-visual")).toBeHidden();
+  await expect(page.locator(".how-it-works")).toBeHidden();
+  await expect(page.locator(".discovery-grid > .map-panel")).toBeHidden();
+
+  const filters = page.locator(".mobile-filter-toggle");
+  await expect(filters).toHaveAttribute("aria-expanded", "false");
+  await filters.click();
+  await expect(filters).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#mobile-match-filters")).toBeVisible();
+
+  await page.getByRole("button", { name: /^⌖ map$/i }).click();
+  await expect(page.locator(".explore-map-layout > .match-map-list")).toBeHidden();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("mobile team search stays compact until the user opens it", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/?tab=teams");
+  await waitForApp(page);
+
+  const teamView = page.locator(".team-view");
+  await expect(teamView).toBeVisible();
+  const searchToggle = teamView.locator(".team-finder .mobile-section-toggle");
+  await expect(searchToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(teamView.locator("#mobile-team-search")).toBeHidden();
+  await searchToggle.click();
+  await expect(searchToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(teamView.locator("#mobile-team-search")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("mobile My Matches uses a compact single-row summary", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/?tab=matches");
+  await waitForApp(page);
+
+  const dashboard = page.locator(".dashboard-view");
+  await expect(dashboard).toBeVisible();
+  await expect(dashboard.locator(".view-intro p")).toBeHidden();
+  const columns = await dashboard.locator(".status-row").evaluate((element) =>
+    getComputedStyle(element).gridTemplateColumns.split(" ").length,
+  );
+  expect(columns).toBe(4);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("mobile Profile keeps secondary details collapsed until requested", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/?tab=profile");
+  await waitForApp(page);
+
+  const profile = page.locator(".profile-view");
+  await expect(profile).toBeVisible();
+  await expect(profile.locator("#mobile-profile-details")).toBeHidden();
+  const detailsToggle = profile.locator(".profile-details-block .mobile-section-toggle");
+  await expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
+  await detailsToggle.click();
+  await expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(profile.locator("#mobile-profile-details")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("mobile Match Room prioritizes participation and collapses roster details", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(publicMatchPath);
+  await waitForApp(page);
+  test.skip(await page.getByText(/match room unavailable/i).isVisible(), "Local test data has not been seeded.");
+
+  const participationTop = await page.locator(".participation-card").evaluate((element) => element.getBoundingClientRect().top);
+  const detailsTop = await page.locator(".room-detail-grid").evaluate((element) => element.getBoundingClientRect().top);
+  expect(participationTop).toBeLessThan(detailsTop);
+
+  const roster = page.locator(".room-page-roster");
+  await expect(roster).toBeHidden();
+  const rosterSection = roster.locator("..");
+  const rosterToggle = rosterSection.locator(".room-mobile-toggle");
+  await expect(rosterToggle).toHaveAttribute("aria-expanded", "false");
+  await rosterToggle.click();
+  await expect(roster).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
 test("dialogs trap keyboard focus, close with Escape, and restore focus", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");

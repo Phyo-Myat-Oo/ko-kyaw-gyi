@@ -1018,6 +1018,8 @@ export default function Home() {
   const [myMatchView, setMyMatchView] = useState<"upcoming" | "history">("upcoming");
   const [myMatchHistory, setMyMatchHistory] = useState<MatchHistoryItem[]>([]);
   const [myMatchHistoryLoading, setMyMatchHistoryLoading] = useState(false);
+  const [mobileShowAllUpcoming, setMobileShowAllUpcoming] = useState(false);
+  const [mobileShowAllHistory, setMobileShowAllHistory] = useState(false);
   const [selectedVenueId, setSelectedVenueId] = useState("thuwunna");
   const [selectedMapMatchId, setSelectedMapMatchId] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
@@ -1095,9 +1097,12 @@ export default function Home() {
   const [level, setLevel] = useState("All levels");
   const [costFilter, setCostFilter] = useState<CostFilter>("any");
   const [slotFilter, setSlotFilter] = useState<SlotFilter>("any");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [mobileShowAllMatches, setMobileShowAllMatches] = useState(false);
   const [savedMatchIds, setSavedMatchIds] = useState<string[]>([]);
   const [joined, setJoined] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [mobileCreateStep, setMobileCreateStep] = useState<1 | 2 | 3>(1);
   const [matchForm, setMatchForm] = useState<MatchForm>(createEmptyMatchForm);
   const [matchBusy, setMatchBusy] = useState(false);
   const [matchError, setMatchError] = useState("");
@@ -1119,6 +1124,11 @@ export default function Home() {
   const [privateContact, setPrivateContact] = useState<PrivateProfileContact | null>(null);
   const [profileForm, setProfileForm] = useState<ProfileForm>(defaultProfileForm);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileProfileMenuOpen, setMobileProfileMenuOpen] = useState(false);
+  const [mobileProfileDetailsOpen, setMobileProfileDetailsOpen] = useState(false);
+  const [mobileProfileHistoryOpen, setMobileProfileHistoryOpen] = useState(false);
+  const [mobileProfileExtrasOpen, setMobileProfileExtrasOpen] = useState(false);
+  const [mobileProfilePrivateOpen, setMobileProfilePrivateOpen] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -1155,9 +1165,14 @@ export default function Home() {
   const [teamSearchLoading, setTeamSearchLoading] = useState(false);
   const [teamSearchPerformed, setTeamSearchPerformed] = useState(false);
   const [teamSearchError, setTeamSearchError] = useState("");
+  const [mobileTeamSearchOpen, setMobileTeamSearchOpen] = useState(false);
   const [teamChallenges, setTeamChallenges] = useState<TeamChallenge[]>([]);
   const [teamChallengesLoading, setTeamChallengesLoading] = useState(false);
   const [teamChallengeHubView, setTeamChallengeHubView] = useState<"received" | "sent">("received");
+  const [mobileChallengeHubOpen, setMobileChallengeHubOpen] = useState(false);
+  const [mobileTeamHistoryOpen, setMobileTeamHistoryOpen] = useState(false);
+  const [mobileTeamRosterOpen, setMobileTeamRosterOpen] = useState(false);
+  const [mobileTeamRequestsOpen, setMobileTeamRequestsOpen] = useState(false);
   const [teamChallengeModalOpen, setTeamChallengeModalOpen] = useState(false);
   const [teamChallengeTarget, setTeamChallengeTarget] = useState<Pick<Team, "id" | "name" | "logo_path" | "location_id"> | null>(null);
   const [editingTeamChallenge, setEditingTeamChallenge] = useState<TeamChallenge | null>(null);
@@ -3536,7 +3551,32 @@ export default function Home() {
       district: preferredLocation?.district ?? "Yangon (East)",
       area: preferredLocation?.township ?? "Thingangyun",
     });
+    setMobileCreateStep(1);
     setCreateOpen(true);
+  }
+
+  function advanceMobileCreateStep() {
+    if (mobileCreateStep === 1) {
+      if (!matchForm.home_team_id || matchForm.title.trim().length < 2) {
+        setMatchError(copy("Choose your team and add a match title.", "သင့်အသင်းကို ရွေးပြီး ပွဲအမည် ထည့်ပါ။"));
+        return;
+      }
+      setMatchError("");
+      setMobileCreateStep(2);
+      return;
+    }
+
+    const startsAt = new Date(`${matchForm.date}T${matchForm.time}:00+06:30`);
+    if (!matchForm.location_id || !matchForm.venue.trim()) {
+      setMatchError(copy("Choose the match location and enter the venue name.", "ပွဲတည်နေရာ ရွေးပြီး ကွင်းအမည် ထည့်ပါ။"));
+      return;
+    }
+    if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now() + 10 * 60 * 1000) {
+      setMatchError(copy("Choose a start time at least 10 minutes from now.", "အနည်းဆုံး ၁၀ မိနစ်အကြာ စတင်ချိန်ကို ရွေးပါ။"));
+      return;
+    }
+    setMatchError("");
+    setMobileCreateStep(3);
   }
 
   function requestSpot(match: Match) {
@@ -3661,20 +3701,29 @@ export default function Home() {
     event.preventDefault();
     if (!user || !managedTeams.some((team) => team.id === matchForm.home_team_id)) {
       setMatchError(copy("Choose a team you manage before publishing.", "သင်စီမံခန့်ခွဲသည့် အသင်းကို ရွေးပါ။"));
+      setMobileCreateStep(1);
+      return;
+    }
+    if (matchForm.title.trim().length < 2) {
+      setMatchError(copy("Add a match title before publishing.", "ပွဲမတင်မီ ပွဲအမည် ထည့်ပါ။"));
+      setMobileCreateStep(1);
       return;
     }
     if (!matchForm.location_id || !matchForm.venue.trim()) {
       setMatchError(copy("Choose the match location and enter the venue name.", "ပွဲတည်နေရာ ရွေးပြီး ကွင်းအမည် ထည့်ပါ။"));
+      setMobileCreateStep(2);
       return;
     }
 
     const startsAt = new Date(`${matchForm.date}T${matchForm.time}:00+06:30`);
     if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() <= Date.now() + 10 * 60 * 1000) {
       setMatchError(copy("Choose a start time at least 10 minutes from now.", "အနည်းဆုံး ၁၀ မိနစ်အကြာ စတင်ချိန်ကို ရွေးပါ။"));
+      setMobileCreateStep(2);
       return;
     }
     if (matchForm.open_player_slots === 0 && matchForm.open_team_slots === 0) {
       setMatchError(copy("Open at least one player or team slot.", "ကစားသမား သို့မဟုတ် အသင်းနေရာ အနည်းဆုံးတစ်နေရာ ဖွင့်ပါ။"));
+      setMobileCreateStep(3);
       return;
     }
 
@@ -3937,44 +3986,56 @@ export default function Home() {
               <span>⌖ {copy("TOWNSHIP OR VENUE", "မြို့နယ် သို့မဟုတ် ကွင်း")}</span>
               <input value={matchSearch} onChange={(event) => setMatchSearch(event.target.value)} placeholder={copy("Search a township or venue", "မြို့နယ် သို့မဟုတ် ကွင်းရှာပါ")} />
             </label>
-            <label>
-              <span>◷ {t("WHEN")}</span>
-              <select value={dateFilter} onChange={(event) => setDateFilter(event.target.value as DateFilter)} aria-label={language === "MM" ? "ပွဲရက်စွဲ" : "Match date"}>
-                <option value="any">{copy("Any date", "မည်သည့်ရက်မဆို")}</option>
-                <option value="today">{t("Today")}</option>
-                <option value="tomorrow">{t("Tomorrow")}</option>
-                <option value="this_week">{t("This week")}</option>
-                <option value="weekend">{t("Weekend")}</option>
-              </select>
-            </label>
-            <label>
-              <span>⚡ {t("LEVEL")}</span>
-              <select value={level} onChange={(event) => setLevel(event.target.value)}>
-                <option value="All levels">{t("All levels")}</option>
-                <option value="Beginner">{t("Beginner")}</option>
-                <option value="Intermediate">{t("Intermediate")}</option>
-                <option value="Competitive">{t("Competitive")}</option>
-              </select>
-            </label>
-            <label>
-              <span>◈ {copy("COST", "ကုန်ကျစရိတ်")}</span>
-              <select value={costFilter} onChange={(event) => setCostFilter(event.target.value as CostFilter)}>
-                <option value="any">{copy("Any cost", "ကုန်ကျစရိတ်အားလုံး")}</option>
-                <option value="free">{copy("Free", "အခမဲ့")}</option>
-                <option value="under_10000">{copy("Under 10,000 MMK", "၁၀,၀၀၀ ကျပ်အောက်")}</option>
-                <option value="under_20000">{copy("Under 20,000 MMK", "၂၀,၀၀၀ ကျပ်အောက်")}</option>
-              </select>
-            </label>
-            <label>
-              <span>+ {copy("OPEN SLOTS", "ဖွင့်ထားသည့်နေရာ")}</span>
-              <select value={slotFilter} onChange={(event) => setSlotFilter(event.target.value as SlotFilter)}>
-                <option value="any">{copy("All matches", "ပွဲအားလုံး")}</option>
-                <option value="players">{copy("Players needed", "ကစားသမားလိုအပ်")}</option>
-                <option value="teams">{copy("Opponent needed", "ပြိုင်ဘက်အသင်းလိုအပ်")}</option>
-                <option value="either">{copy("Any open slot", "ဖွင့်ထားသည့်နေရာရှိ")}</option>
-              </select>
-            </label>
-            <button onClick={() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth" })}>
+            <button
+              type="button"
+              className="mobile-filter-toggle"
+              aria-expanded={mobileFiltersOpen}
+              aria-controls="mobile-match-filters"
+              onClick={() => setMobileFiltersOpen((current) => !current)}
+            >
+              <span>{mobileFiltersOpen ? copy("HIDE FILTERS", "စစ်ထုတ်မှုများပိတ်ရန်") : copy("MORE FILTERS", "နောက်ထပ်စစ်ထုတ်ရန်")}</span>
+              <b>{[dateFilter !== "any", level !== "All levels", costFilter !== "any", slotFilter !== "any"].filter(Boolean).length}</b>
+            </button>
+            <div id="mobile-match-filters" className={`quick-search-secondary ${mobileFiltersOpen ? "is-open" : ""}`}>
+              <label>
+                <span>◷ {t("WHEN")}</span>
+                <select value={dateFilter} onChange={(event) => setDateFilter(event.target.value as DateFilter)} aria-label={language === "MM" ? "ပွဲရက်စွဲ" : "Match date"}>
+                  <option value="any">{copy("Any date", "မည်သည့်ရက်မဆို")}</option>
+                  <option value="today">{t("Today")}</option>
+                  <option value="tomorrow">{t("Tomorrow")}</option>
+                  <option value="this_week">{t("This week")}</option>
+                  <option value="weekend">{t("Weekend")}</option>
+                </select>
+              </label>
+              <label>
+                <span>⚡ {t("LEVEL")}</span>
+                <select value={level} onChange={(event) => setLevel(event.target.value)}>
+                  <option value="All levels">{t("All levels")}</option>
+                  <option value="Beginner">{t("Beginner")}</option>
+                  <option value="Intermediate">{t("Intermediate")}</option>
+                  <option value="Competitive">{t("Competitive")}</option>
+                </select>
+              </label>
+              <label>
+                <span>◈ {copy("COST", "ကုန်ကျစရိတ်")}</span>
+                <select value={costFilter} onChange={(event) => setCostFilter(event.target.value as CostFilter)}>
+                  <option value="any">{copy("Any cost", "ကုန်ကျစရိတ်အားလုံး")}</option>
+                  <option value="free">{copy("Free", "အခမဲ့")}</option>
+                  <option value="under_10000">{copy("Under 10,000 MMK", "၁၀,၀၀၀ ကျပ်အောက်")}</option>
+                  <option value="under_20000">{copy("Under 20,000 MMK", "၂၀,၀၀၀ ကျပ်အောက်")}</option>
+                </select>
+              </label>
+              <label>
+                <span>+ {copy("OPEN SLOTS", "ဖွင့်ထားသည့်နေရာ")}</span>
+                <select value={slotFilter} onChange={(event) => setSlotFilter(event.target.value as SlotFilter)}>
+                  <option value="any">{copy("All matches", "ပွဲအားလုံး")}</option>
+                  <option value="players">{copy("Players needed", "ကစားသမားလိုအပ်")}</option>
+                  <option value="teams">{copy("Opponent needed", "ပြိုင်ဘက်အသင်းလိုအပ်")}</option>
+                  <option value="either">{copy("Any open slot", "ဖွင့်ထားသည့်နေရာရှိ")}</option>
+                </select>
+              </label>
+            </div>
+            <button className="quick-search-submit" onClick={() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth" })}>
               {matchesLoading
                 ? (language === "MM" ? "ပွဲများတင်နေသည်..." : "LOADING MATCHES")
                 : (language === "MM" ? `ကိုက်ညီသောပွဲ ${filteredMatches.length} ပွဲကြည့်မည်` : `SHOW ${filteredMatches.length} MATCHES`)}
@@ -3994,7 +4055,7 @@ export default function Home() {
             </div>
 
             {discoverView === "list" && <div className="discovery-grid">
-              <div className="match-list">
+              <div className={`match-list ${mobileShowAllMatches ? "mobile-expanded" : "mobile-collapsed"}`}>
                 {matchesLoading && (
                   <div className="empty-state loading-state"><b>{language === "MM" ? "ပွဲများတင်နေသည်..." : "Loading matches..."}</b><span>{language === "MM" ? "နေ့ရက်နှင့်အချိန်မှန်များကို ပြင်ဆင်နေသည်" : "Preparing the latest dates and times."}</span></div>
                 )}
@@ -4043,6 +4104,19 @@ export default function Home() {
                     </article>
                   );
                 })}
+                {!matchesLoading && filteredMatches.length > 3 && (
+                  <button
+                    type="button"
+                    className="mobile-match-more"
+                    aria-expanded={mobileShowAllMatches}
+                    onClick={() => setMobileShowAllMatches((current) => !current)}
+                  >
+                    {mobileShowAllMatches
+                      ? copy("SHOW FEWER MATCHES", "ပွဲအနည်းငယ်သာပြရန်")
+                      : copy(`SHOW ${filteredMatches.length - 3} MORE MATCHES`, `နောက်ထပ် ${filteredMatches.length - 3} ပွဲပြရန်`)}
+                    <span aria-hidden="true">{mobileShowAllMatches ? "↑" : "↓"}</span>
+                  </button>
+                )}
               </div>
 
               <aside className="map-panel">
@@ -4092,17 +4166,17 @@ export default function Home() {
           <div className="status-row"><div><span>{t("REQUESTED")}</span><b>{joined.length}</b></div><div><span>{copy("UPCOMING", "လာမည့်ပွဲ")}</span><b>{myMatches.length}</b></div><div><span>{copy("HISTORY", "ပွဲမှတ်တမ်း")}</span><b>{myMatchHistory.length}</b></div><div><span>{copy("MVP AWARDS", "အကောင်းဆုံးဆု")}</span><b>{myMatchHistory.filter((match) => match.isMvp).length}</b></div></div>
           <div className="dashboard-tabs" role="tablist" aria-label={copy("Match views", "ပွဲကြည့်ရှုမှုများ")}><button className={myMatchView === "upcoming" ? "active" : ""} onClick={() => setMyMatchView("upcoming")} role="tab" aria-selected={myMatchView === "upcoming"}>{copy("UPCOMING", "လာမည့်ပွဲ")}</button><button className={myMatchView === "history" ? "active" : ""} onClick={() => setMyMatchView("history")} role="tab" aria-selected={myMatchView === "history"}>{copy("HISTORY", "ပွဲမှတ်တမ်း")}</button></div>
           {myMatchView === "upcoming" && (myMatches.length === 0 ? <div className="team-empty-state"><b>{copy("No confirmed team matches yet", "အတည်ပြုထားသော အသင်းပွဲ မရှိသေးပါ")}</b><p>{copy("Accepted challenges and matches hosted by your teams will appear here.", "လက်ခံထားသော စိန်ခေါ်ပွဲနှင့် သင့်အသင်းစီစဉ်သောပွဲများကို ဤနေရာတွင် မြင်ရမည်။")}</p><button className="primary-cta compact" onClick={() => navigate("teams")}>{copy("FIND A TEAM TO CHALLENGE", "စိန်ခေါ်ရန် အသင်းရှာမည်")}</button></div> : (
-            <div className="my-match-grid">{myMatches.map((match) => <article className="my-match-card" key={match.id}>
+            <div className={`my-match-grid ${mobileShowAllUpcoming ? "mobile-expanded" : "mobile-collapsed"}`}>{myMatches.map((match) => <article className="my-match-card" key={match.id}>
               <div><span>{match.visibility === "teams" ? copy("DIRECT CHALLENGE · TEAMS ONLY", "တိုက်ရိုက်စိန်ခေါ်ပွဲ · အသင်းများသာ") : copy("YOUR TEAM MATCH", "သင့်အသင်းပွဲ")}</span><h2>{match.title}</h2><p>{match.date} · {match.time} · {match.venue}</p></div>
               <div className="my-match-meta"><b>{match.format}</b><b>{match.fee}</b></div>
               <button onClick={() => router.push(`/matches/${match.id}`)}>{copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်မည်")} →</button>
-            </article>)}</div>
+            </article>)}{myMatches.length > 3 && <button className="mobile-list-more" type="button" aria-expanded={mobileShowAllUpcoming} onClick={() => setMobileShowAllUpcoming((current) => !current)}>{mobileShowAllUpcoming ? copy("SHOW FEWER MATCHES", "ပွဲအနည်းငယ်သာပြရန်") : copy(`SHOW ${myMatches.length - 3} MORE`, `နောက်ထပ် ${myMatches.length - 3} ပွဲပြရန်`)}</button>}</div>
           ))}
-          {myMatchView === "history" && (myMatchHistoryLoading ? <div className="team-empty-state"><b>{copy("Loading match history…", "ပွဲမှတ်တမ်း ဖွင့်နေသည်…")}</b></div> : myMatchHistory.length === 0 ? <div className="team-empty-state"><b>{copy("No completed matches yet", "ပြီးဆုံးသောပွဲ မရှိသေးပါ")}</b><p>{copy("Ended matches and pending post-match actions will appear here.", "ပြီးဆုံးသောပွဲများနှင့် ပွဲပြီးနောက် လုပ်ဆောင်ရန်များကို ဤနေရာတွင် မြင်ရမည်။")}</p></div> : <div className="match-history-list">{myMatchHistory.map((history) => <article key={history.id}>
+          {myMatchView === "history" && (myMatchHistoryLoading ? <div className="team-empty-state"><b>{copy("Loading match history…", "ပွဲမှတ်တမ်း ဖွင့်နေသည်…")}</b></div> : myMatchHistory.length === 0 ? <div className="team-empty-state"><b>{copy("No completed matches yet", "ပြီးဆုံးသောပွဲ မရှိသေးပါ")}</b><p>{copy("Ended matches and pending post-match actions will appear here.", "ပြီးဆုံးသောပွဲများနှင့် ပွဲပြီးနောက် လုပ်ဆောင်ရန်များကို ဤနေရာတွင် မြင်ရမည်။")}</p></div> : <div className={`match-history-list ${mobileShowAllHistory ? "mobile-expanded" : "mobile-collapsed"}`}>{myMatchHistory.map((history) => <article key={history.id}>
             <div className="history-result-mark"><span>{history.outcome === "no_contest" ? "—" : history.outcome === "played" ? `${history.homeScore}:${history.awayScore}` : history.resultState === "disputed" ? "!" : "…"}</span><small>{history.outcome === "no_contest" ? copy("NO CONTEST", "ပွဲမဖြစ်") : history.resultState === "disputed" ? copy("DISPUTED", "မကိုက်ညီ") : history.outcome === "played" ? copy("FINAL", "အတည်ပြု") : copy("ACTION NEEDED", "လုပ်ဆောင်ရန်")}</small></div>
             <div><span>{new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(history.startsAt))}</span><h3>{history.homeTeamName} <i>VS</i> {history.awayTeamName}</h3><p>{history.format}{history.attendanceStatus ? ` · ${copy("Attendance", "တက်ရောက်မှု")}: ${attendanceLabel(history.attendanceStatus)}` : ""}{history.isMvp ? ` · ${copy("MVP", "အကောင်းဆုံး")}` : ""}</p></div>
             {history.roomAccessible && <button onClick={() => router.push(`/matches/${history.id}`)}>{copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်မည်")} →</button>}
-          </article>)}</div>)}
+          </article>)}{myMatchHistory.length > 5 && <button className="mobile-list-more" type="button" aria-expanded={mobileShowAllHistory} onClick={() => setMobileShowAllHistory((current) => !current)}>{mobileShowAllHistory ? copy("SHOW LESS HISTORY", "မှတ်တမ်းအနည်းငယ်သာပြရန်") : copy(`SHOW ${myMatchHistory.length - 5} MORE`, `နောက်ထပ် ${myMatchHistory.length - 5} ခုပြရန်`)}</button>}</div>)}
         </section>
       )}
 
@@ -4118,25 +4192,30 @@ export default function Home() {
           </div>
 
           <section className="team-finder" aria-labelledby="team-finder-title">
-            <div className="team-finder-heading"><div><span>{copy("FIND A SQUAD", "အသင်းရှာဖွေရန်")}</span><h2 id="team-finder-title">{copy("SEARCH TEAMS", "အသင်းများရှာမည်")}</h2><p>{copy("Find active teams by name, township, city, or state/region.", "အသင်းအမည်၊ မြို့နယ်၊ မြို့ သို့မဟုတ် တိုင်း/ပြည်နယ်ဖြင့် ဖွင့်ထားသောအသင်းများကို ရှာပါ။")}</p></div></div>
-            <form className="team-finder-form" onSubmit={searchTeams}>
-              <input type="search" value={teamSearchQuery} onChange={(event) => setTeamSearchQuery(event.target.value)} placeholder={copy("Team name, township, city, or state", "အသင်းအမည်၊ မြို့နယ်၊ မြို့ သို့မဟုတ် တိုင်း/ပြည်နယ်")} aria-label={copy("Search teams by name or location", "အမည် သို့မဟုတ် တည်နေရာဖြင့် အသင်းရှာရန်")} />
-              <button type="submit" disabled={teamSearchLoading}>{teamSearchLoading ? copy("SEARCHING…", "ရှာနေသည်…") : copy("SEARCH TEAMS →", "အသင်းများရှာမည် →")}</button>
-            </form>
-            {teamSearchError && <div className="auth-error team-search-error" role="alert">{teamSearchError}</div>}
-            {teamSearchLoading && <div className="team-search-feedback">{copy("Searching active teams…", "ဖွင့်ထားသောအသင်းများကို ရှာနေသည်…")}</div>}
-            {teamSearchPerformed && !teamSearchLoading && !teamSearchError && (teamSearchResults.length ? <div className="team-search-grid">{teamSearchResults.map((team) => {
-              const teamLocation = locations.find((location) => location.id === team.location_id);
-              const isOwnTeam = teams.some((ownedTeam) => ownedTeam.id === team.id);
-              return <article className="team-search-card" key={team.id}>
-                <div className="team-crest small">{team.logo_path ? <img src={getTeamLogoUrl(team.logo_path)} alt={`${team.name} logo`} /> : team.name.slice(0, 2).toUpperCase()}</div>
-                <div><span>{isOwnTeam ? copy("YOUR TEAM", "သင့်အသင်း") : team.looking_for_players ? copy("RECRUITING", "ကစားသမားရှာနေသည်") : copy("ACTIVE TEAM", "ဖွင့်ထားသောအသင်း")}</span><h3>{team.name}</h3><p className="team-search-location">{teamLocation ? [teamLocation.region, teamLocation.district, teamLocation.township].join(" · ") : copy("Location not set", "တည်နေရာမသတ်မှတ်ရသေး")}</p>{team.description && <p className="team-search-description">{team.description}</p>}</div>
-                <div className="team-search-actions">
-                  <button onClick={() => openTeamSearchResult(team)}>{isOwnTeam ? copy("OPEN TEAM", "အသင်းဖွင့်မည်") : copy("VIEW TEAM", "အသင်းကြည့်မည်")}</button>
-                  {!isOwnTeam && managedTeams.length > 0 && <button className="challenge-team-button" onClick={() => openTeamChallengeModal(team)}>{copy("CHALLENGE TEAM", "အသင်းကို စိန်ခေါ်မည်")}</button>}
-                </div>
-              </article>;
-            })}</div> : <div className="team-search-feedback">{copy("No active team matches that search yet.", "ဤရှာဖွေမှုနှင့် ကိုက်ညီသော ဖွင့်ထားသည့်အသင်း မရှိသေးပါ။")}</div>)}
+            <div className="team-finder-heading">
+              <div><span>{copy("FIND A SQUAD", "အသင်းရှာဖွေရန်")}</span><h2 id="team-finder-title">{copy("SEARCH TEAMS", "အသင်းများရှာမည်")}</h2><p>{copy("Find active teams by name, township, city, or state/region.", "အသင်းအမည်၊ မြို့နယ်၊ မြို့ သို့မဟုတ် တိုင်း/ပြည်နယ်ဖြင့် ဖွင့်ထားသောအသင်းများကို ရှာပါ။")}</p></div>
+              <button type="button" className="mobile-section-toggle" aria-expanded={mobileTeamSearchOpen} aria-controls="mobile-team-search" onClick={() => setMobileTeamSearchOpen((current) => !current)}><span>{mobileTeamSearchOpen ? copy("CLOSE", "ပိတ်ရန်") : copy("SEARCH", "ရှာရန်")}</span><b aria-hidden="true">{mobileTeamSearchOpen ? "−" : "+"}</b></button>
+            </div>
+            <div id="mobile-team-search" className={`mobile-collapsible-content ${mobileTeamSearchOpen ? "is-open" : ""}`}>
+              <form className="team-finder-form" onSubmit={searchTeams}>
+                <input type="search" value={teamSearchQuery} onChange={(event) => setTeamSearchQuery(event.target.value)} placeholder={copy("Team name, township, city, or state", "အသင်းအမည်၊ မြို့နယ်၊ မြို့ သို့မဟုတ် တိုင်း/ပြည်နယ်")} aria-label={copy("Search teams by name or location", "အမည် သို့မဟုတ် တည်နေရာဖြင့် အသင်းရှာရန်")} />
+                <button type="submit" disabled={teamSearchLoading}>{teamSearchLoading ? copy("SEARCHING…", "ရှာနေသည်…") : copy("SEARCH TEAMS →", "အသင်းများရှာမည် →")}</button>
+              </form>
+              {teamSearchError && <div className="auth-error team-search-error" role="alert">{teamSearchError}</div>}
+              {teamSearchLoading && <div className="team-search-feedback">{copy("Searching active teams…", "ဖွင့်ထားသောအသင်းများကို ရှာနေသည်…")}</div>}
+              {teamSearchPerformed && !teamSearchLoading && !teamSearchError && (teamSearchResults.length ? <div className="team-search-grid">{teamSearchResults.map((team) => {
+                const teamLocation = locations.find((location) => location.id === team.location_id);
+                const isOwnTeam = teams.some((ownedTeam) => ownedTeam.id === team.id);
+                return <article className="team-search-card" key={team.id}>
+                  <div className="team-crest small">{team.logo_path ? <img src={getTeamLogoUrl(team.logo_path)} alt={`${team.name} logo`} /> : team.name.slice(0, 2).toUpperCase()}</div>
+                  <div><span>{isOwnTeam ? copy("YOUR TEAM", "သင့်အသင်း") : team.looking_for_players ? copy("RECRUITING", "ကစားသမားရှာနေသည်") : copy("ACTIVE TEAM", "ဖွင့်ထားသောအသင်း")}</span><h3>{team.name}</h3><p className="team-search-location">{teamLocation ? [teamLocation.region, teamLocation.district, teamLocation.township].join(" · ") : copy("Location not set", "တည်နေရာမသတ်မှတ်ရသေး")}</p>{team.description && <p className="team-search-description">{team.description}</p>}</div>
+                  <div className="team-search-actions">
+                    <button onClick={() => openTeamSearchResult(team)}>{isOwnTeam ? copy("OPEN TEAM", "အသင်းဖွင့်မည်") : copy("VIEW TEAM", "အသင်းကြည့်မည်")}</button>
+                    {!isOwnTeam && managedTeams.length > 0 && <button className="challenge-team-button" onClick={() => openTeamChallengeModal(team)}>{copy("CHALLENGE TEAM", "အသင်းကို စိန်ခေါ်မည်")}</button>}
+                  </div>
+                </article>;
+              })}</div> : <div className="team-search-feedback">{copy("No active team matches that search yet.", "ဤရှာဖွေမှုနှင့် ကိုက်ညီသော ဖွင့်ထားသည့်အသင်း မရှိသေးပါ။")}</div>)}
+            </div>
           </section>
 
           {user && managedTeams.length > 0 && (
@@ -4144,15 +4223,17 @@ export default function Home() {
               <div className="team-section-heading challenge-hub-heading">
                 <div><span>{copy("DIRECT CHALLENGES", "တိုက်ရိုက်စိန်ခေါ်မှုများ")}</span><h2 id="team-challenge-hub-title">{copy("CHALLENGE HUB", "စိန်ခေါ်မှုစင်တာ")}</h2><p>{copy("Negotiate one clear proposal, then create the Match Room when both teams agree.", "အဆိုပြုချက်ကို အသင်းနှစ်သင်း ညှိနှိုင်းပြီး သဘောတူပါက ပွဲခန်းဖန်တီးပါ။")}</p></div>
                 <b>{teamChallenges.length}</b>
+                <button type="button" className="mobile-section-toggle" aria-expanded={mobileChallengeHubOpen} aria-controls="mobile-challenge-hub" onClick={() => setMobileChallengeHubOpen((current) => !current)}><span>{mobileChallengeHubOpen ? copy("CLOSE", "ပိတ်ရန်") : copy("VIEW", "ကြည့်ရန်")}</span><b aria-hidden="true">{mobileChallengeHubOpen ? "−" : "+"}</b></button>
               </div>
-              <div className="challenge-hub-tabs" role="tablist" aria-label={copy("Challenge direction", "စိန်ခေါ်မှုအမျိုးအစား")}>
-                <button className={teamChallengeHubView === "received" ? "active" : ""} onClick={() => setTeamChallengeHubView("received")} role="tab" aria-selected={teamChallengeHubView === "received"}>{copy("RECEIVED", "လက်ခံရရှိ")}</button>
-                <button className={teamChallengeHubView === "sent" ? "active" : ""} onClick={() => setTeamChallengeHubView("sent")} role="tab" aria-selected={teamChallengeHubView === "sent"}>{copy("SENT", "ပို့ထားသည်")}</button>
-              </div>
-              {teamChallengeError && <div className="auth-error challenge-hub-error" role="alert">{teamChallengeError}</div>}
-              {teamChallengesLoading ? <div className="team-search-feedback">{copy("Loading team challenges…", "အသင်းစိန်ခေါ်မှုများကို ဖွင့်နေသည်…")}</div> : visibleTeamChallenges.length === 0 ? (
-                <div className="challenge-empty-state"><b>{teamChallengeHubView === "received" ? copy("No challenges received yet", "လက်ခံရရှိသော စိန်ခေါ်မှု မရှိသေးပါ") : copy("No challenges sent yet", "ပို့ထားသော စိန်ခေါ်မှု မရှိသေးပါ")}</b><p>{copy("Search for an active team above to start a direct challenge.", "တိုက်ရိုက်စိန်ခေါ်ရန် အပေါ်တွင် ဖွင့်ထားသောအသင်းကို ရှာပါ။")}</p></div>
-              ) : <div className="team-challenge-list">{visibleTeamChallenges.map((challenge) => {
+              <div id="mobile-challenge-hub" className={`mobile-collapsible-content ${mobileChallengeHubOpen ? "is-open" : ""}`}>
+                <div className="challenge-hub-tabs" role="tablist" aria-label={copy("Challenge direction", "စိန်ခေါ်မှုအမျိုးအစား")}>
+                  <button className={teamChallengeHubView === "received" ? "active" : ""} onClick={() => setTeamChallengeHubView("received")} role="tab" aria-selected={teamChallengeHubView === "received"}>{copy("RECEIVED", "လက်ခံရရှိ")}</button>
+                  <button className={teamChallengeHubView === "sent" ? "active" : ""} onClick={() => setTeamChallengeHubView("sent")} role="tab" aria-selected={teamChallengeHubView === "sent"}>{copy("SENT", "ပို့ထားသည်")}</button>
+                </div>
+                {teamChallengeError && <div className="auth-error challenge-hub-error" role="alert">{teamChallengeError}</div>}
+                {teamChallengesLoading ? <div className="team-search-feedback">{copy("Loading team challenges…", "အသင်းစိန်ခေါ်မှုများကို ဖွင့်နေသည်…")}</div> : visibleTeamChallenges.length === 0 ? (
+                  <div className="challenge-empty-state"><b>{teamChallengeHubView === "received" ? copy("No challenges received yet", "လက်ခံရရှိသော စိန်ခေါ်မှု မရှိသေးပါ") : copy("No challenges sent yet", "ပို့ထားသော စိန်ခေါ်မှု မရှိသေးပါ")}</b><p>{copy("Search for an active team above to start a direct challenge.", "တိုက်ရိုက်စိန်ခေါ်ရန် အပေါ်တွင် ဖွင့်ထားသောအသင်းကို ရှာပါ။")}</p></div>
+                ) : <div className="team-challenge-list">{visibleTeamChallenges.map((challenge) => {
                 const active = challenge.status === "pending" || challenge.status === "changes_requested";
                 const respondingTeamId = challenge.lastProposedByTeamId === challenge.challengerTeamId ? challenge.challengedTeamId : challenge.challengerTeamId;
                 const canRespond = active && managedTeamIds.has(respondingTeamId);
@@ -4183,7 +4264,8 @@ export default function Home() {
                     {active && !canRespond && <small>{copy("The other team must respond to your latest proposal.", "သင့်နောက်ဆုံးအဆိုပြုချက်ကို အခြားအသင်းက တုံ့ပြန်ရမည်။")}</small>}
                   </footer>
                 </article>;
-              })}</div>}
+                })}</div>}
+              </div>
             </section>
           )}
 
@@ -4263,41 +4345,47 @@ export default function Home() {
               {inviteLink && <div className="team-share-link"><span>{copy("SHARE THIS LINK", "ဤလင့်ခ်ကို မျှဝေပါ")}</span><input readOnly value={inviteLink} aria-label={copy("Team invite link", "အသင်းဖိတ်ခေါ်လင့်ခ်")} /><button onClick={copyTeamInviteLink}>{copy("COPY AGAIN", "ထပ်ကူးမည်")}</button><small>{copy("Anyone with the link can request to join. A captain or co-captain must approve them.", "လင့်ခ်ရရှိသူတိုင်း ဝင်ခွင့်တောင်းနိုင်ပါသည်။ အသင်းခေါင်းဆောင် သို့မဟုတ် တွဲဖက်ခေါင်းဆောင်က အတည်ပြုရပါမည်။")}</small></div>}
 
               <div className="team-history-section">
-                <div className="team-section-heading"><div><span>{copy("PUBLIC MATCH HISTORY", "အများမြင် ပွဲမှတ်တမ်း")}</span><h2>{copy("Results and form", "ရလဒ်များနှင့် အသင်းခြေစွမ်း")}</h2></div><b>{teamMatchHistory.length}</b></div>
-                <div className="team-history-summary"><div><b>{teamMatchHistory.filter((item) => item.result === "win").length}</b><span>{copy("WINS", "နိုင်")}</span></div><div><b>{teamMatchHistory.filter((item) => item.result === "draw").length}</b><span>{copy("DRAWS", "သရေ")}</span></div><div><b>{teamMatchHistory.filter((item) => item.result === "loss").length}</b><span>{copy("LOSSES", "ရှုံး")}</span></div><div><b>{teamMatchHistory.filter((item) => item.result === "no_contest").length}</b><span>{copy("NO CONTEST", "ပွဲမဖြစ်")}</span></div></div>
-                {teamMatchHistoryLoading ? <p className="team-muted-copy">{copy("Loading team results…", "အသင်းရလဒ်များ ဖွင့်နေသည်…")}</p> : teamMatchHistory.length === 0 ? <p className="team-muted-copy">{copy("No completed results yet.", "အတည်ပြုပြီးသော ရလဒ် မရှိသေးပါ။")}</p> : <div className="team-history-list">{teamMatchHistory.map((history) => <article key={history.id}>
-                  <span className={`team-form-mark ${history.result ?? "pending"}`}>{history.result === "win" ? copy("W", "နိုင်") : history.result === "draw" ? copy("D", "သ") : history.result === "loss" ? copy("L", "ရှုံး") : history.result === "no_contest" ? "—" : "…"}</span>
-                  <div><b>{history.homeTeamName} <i>VS</i> {history.awayTeamName}</b><small>{new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(history.startsAt))} · {history.format}{history.mvpWinners.length ? ` · MVP: ${history.mvpWinners.join(", ")}` : ""}</small></div>
-                  <strong>{history.outcome === "no_contest" ? copy("NO CONTEST", "ပွဲမဖြစ်") : history.outcome === "played" ? `${history.homeScore} — ${history.awayScore}` : history.resultState === "disputed" ? copy("DISPUTED", "မကိုက်ညီ") : copy("PENDING", "စောင့်နေ")}</strong>
-                  {history.roomAccessible && <button onClick={() => router.push(`/matches/${history.id}`)}>→</button>}
-                </article>)}</div>}
+                <div className="team-section-heading"><div><span>{copy("PUBLIC MATCH HISTORY", "အများမြင် ပွဲမှတ်တမ်း")}</span><h2>{copy("Results and form", "ရလဒ်များနှင့် အသင်းခြေစွမ်း")}</h2></div><b>{teamMatchHistory.length}</b><button type="button" className="mobile-section-toggle" aria-expanded={mobileTeamHistoryOpen} aria-controls="mobile-team-history" onClick={() => setMobileTeamHistoryOpen((current) => !current)}><span>{mobileTeamHistoryOpen ? copy("CLOSE", "ပိတ်ရန်") : copy("VIEW", "ကြည့်ရန်")}</span><b aria-hidden="true">{mobileTeamHistoryOpen ? "−" : "+"}</b></button></div>
+                <div id="mobile-team-history" className={`mobile-collapsible-content ${mobileTeamHistoryOpen ? "is-open" : ""}`}>
+                  <div className="team-history-summary"><div><b>{teamMatchHistory.filter((item) => item.result === "win").length}</b><span>{copy("WINS", "နိုင်")}</span></div><div><b>{teamMatchHistory.filter((item) => item.result === "draw").length}</b><span>{copy("DRAWS", "သရေ")}</span></div><div><b>{teamMatchHistory.filter((item) => item.result === "loss").length}</b><span>{copy("LOSSES", "ရှုံး")}</span></div><div><b>{teamMatchHistory.filter((item) => item.result === "no_contest").length}</b><span>{copy("NO CONTEST", "ပွဲမဖြစ်")}</span></div></div>
+                  {teamMatchHistoryLoading ? <p className="team-muted-copy">{copy("Loading team results…", "အသင်းရလဒ်များ ဖွင့်နေသည်…")}</p> : teamMatchHistory.length === 0 ? <p className="team-muted-copy">{copy("No completed results yet.", "အတည်ပြုပြီးသော ရလဒ် မရှိသေးပါ။")}</p> : <div className="team-history-list">{teamMatchHistory.map((history) => <article key={history.id}>
+                    <span className={`team-form-mark ${history.result ?? "pending"}`}>{history.result === "win" ? copy("W", "နိုင်") : history.result === "draw" ? copy("D", "သ") : history.result === "loss" ? copy("L", "ရှုံး") : history.result === "no_contest" ? "—" : "…"}</span>
+                    <div><b>{history.homeTeamName} <i>VS</i> {history.awayTeamName}</b><small>{new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(history.startsAt))} · {history.format}{history.mvpWinners.length ? ` · MVP: ${history.mvpWinners.join(", ")}` : ""}</small></div>
+                    <strong>{history.outcome === "no_contest" ? copy("NO CONTEST", "ပွဲမဖြစ်") : history.outcome === "played" ? `${history.homeScore} — ${history.awayScore}` : history.resultState === "disputed" ? copy("DISPUTED", "မကိုက်ညီ") : copy("PENDING", "စောင့်နေ")}</strong>
+                    {history.roomAccessible && <button onClick={() => router.push(`/matches/${history.id}`)}>→</button>}
+                  </article>)}</div>}
+                </div>
               </div>
 
               <div className="team-roster-section">
-                <div className="team-section-heading"><div><span>{copy("TEAM ROSTER", "အသင်းလူစာရင်း")}</span><h2>{copy("Players on this team", "ဤအသင်းရှိ ကစားသမားများ")}</h2></div><b>{teamMembers.length}</b></div>
-                {teamRosterLoading ? <div className="team-empty-state compact-state"><b>{copy("Loading roster…", "လူစာရင်းဖွင့်နေသည်…")}</b></div> : <div className="team-roster-grid">
-                  {teamMembers.map((member) => {
-                    const memberName = member.profile?.display_name ?? copy("Player", "ကစားသမား");
-                    const isCaptain = member.role === "captain";
-                    const isCoCaptain = member.role === "co_captain";
-                    return <article className="team-member-card" key={member.user_id}>
-                      <div className="member-avatar">{member.profile?.photo_url ? <img src={member.profile.photo_url} alt={memberName} /> : memberName.slice(0, 1).toUpperCase()}</div>
-                      <div><b>{memberName}</b><small>{isCaptain ? copy("Captain", "အသင်းခေါင်းဆောင်") : isCoCaptain ? copy("Co-captain", "တွဲဖက်ခေါင်းဆောင်") : member.profile?.preferred_position ? t(member.profile.preferred_position) : copy("Player", "ကစားသမား")}</small></div>
-                      <span className={`role-badge ${member.role}`}>{isCaptain ? copy("CAPTAIN", "ခေါင်းဆောင်") : isCoCaptain ? copy("CO-CAPTAIN", "တွဲဖက်ခေါင်းဆောင်") : copy("PLAYER", "ကစားသမား")}</span>
-                      {isSelectedTeamCaptain && !isCaptain && <div className="member-actions">
-                        <button disabled={teamBusy} onClick={() => setCoCaptain(member, !isCoCaptain)}>{isCoCaptain ? copy("REMOVE CO-CAPTAIN", "တွဲဖက်တာဝန်ဖယ်မည်") : copy("MAKE CO-CAPTAIN", "တွဲဖက်ခေါင်းဆောင်လုပ်မည်")}</button>
-                        <button disabled={teamBusy} onClick={() => requestCaptainTransfer(member)}>{copy("MAKE CAPTAIN", "ခေါင်းဆောင်လုပ်မည်")}</button>
-                      </div>}
-                      {canManageSelectedTeam && !isCaptain && member.user_id !== user.id && <button className="member-remove" disabled={teamBusy} onClick={() => removeTeamMember(member)}>{copy("REMOVE", "ဖယ်ရှားမည်")}</button>}
-                    </article>;
-                  })}
-                </div>}
-                {!isSelectedTeamCaptain && <button className="leave-team" disabled={teamBusy} onClick={leaveSelectedTeam}>{copy("LEAVE TEAM", "အသင်းမှထွက်မည်")}</button>}
+                <div className="team-section-heading"><div><span>{copy("TEAM ROSTER", "အသင်းလူစာရင်း")}</span><h2>{copy("Players on this team", "ဤအသင်းရှိ ကစားသမားများ")}</h2></div><b>{teamMembers.length}</b><button type="button" className="mobile-section-toggle" aria-expanded={mobileTeamRosterOpen} aria-controls="mobile-team-roster" onClick={() => setMobileTeamRosterOpen((current) => !current)}><span>{mobileTeamRosterOpen ? copy("CLOSE", "ပိတ်ရန်") : copy("VIEW", "ကြည့်ရန်")}</span><b aria-hidden="true">{mobileTeamRosterOpen ? "−" : "+"}</b></button></div>
+                <div id="mobile-team-roster" className={`mobile-collapsible-content ${mobileTeamRosterOpen ? "is-open" : ""}`}>
+                  {teamRosterLoading ? <div className="team-empty-state compact-state"><b>{copy("Loading roster…", "လူစာရင်းဖွင့်နေသည်…")}</b></div> : <div className="team-roster-grid">
+                    {teamMembers.map((member) => {
+                      const memberName = member.profile?.display_name ?? copy("Player", "ကစားသမား");
+                      const isCaptain = member.role === "captain";
+                      const isCoCaptain = member.role === "co_captain";
+                      return <article className="team-member-card" key={member.user_id}>
+                        <div className="member-avatar">{member.profile?.photo_url ? <img src={member.profile.photo_url} alt={memberName} /> : memberName.slice(0, 1).toUpperCase()}</div>
+                        <div><b>{memberName}</b><small>{isCaptain ? copy("Captain", "အသင်းခေါင်းဆောင်") : isCoCaptain ? copy("Co-captain", "တွဲဖက်ခေါင်းဆောင်") : member.profile?.preferred_position ? t(member.profile.preferred_position) : copy("Player", "ကစားသမား")}</small></div>
+                        <span className={`role-badge ${member.role}`}>{isCaptain ? copy("CAPTAIN", "ခေါင်းဆောင်") : isCoCaptain ? copy("CO-CAPTAIN", "တွဲဖက်ခေါင်းဆောင်") : copy("PLAYER", "ကစားသမား")}</span>
+                        {isSelectedTeamCaptain && !isCaptain && <div className="member-actions">
+                          <button disabled={teamBusy} onClick={() => setCoCaptain(member, !isCoCaptain)}>{isCoCaptain ? copy("REMOVE CO-CAPTAIN", "တွဲဖက်တာဝန်ဖယ်မည်") : copy("MAKE CO-CAPTAIN", "တွဲဖက်ခေါင်းဆောင်လုပ်မည်")}</button>
+                          <button disabled={teamBusy} onClick={() => requestCaptainTransfer(member)}>{copy("MAKE CAPTAIN", "ခေါင်းဆောင်လုပ်မည်")}</button>
+                        </div>}
+                        {canManageSelectedTeam && !isCaptain && member.user_id !== user.id && <button className="member-remove" disabled={teamBusy} onClick={() => removeTeamMember(member)}>{copy("REMOVE", "ဖယ်ရှားမည်")}</button>}
+                      </article>;
+                    })}
+                  </div>}
+                  {!isSelectedTeamCaptain && <button className="leave-team" disabled={teamBusy} onClick={leaveSelectedTeam}>{copy("LEAVE TEAM", "အသင်းမှထွက်မည်")}</button>}
+                </div>
               </div>
 
               {canManageSelectedTeam && <div className="team-requests-section">
-                <div className="team-section-heading"><div><span>{copy("JOIN REQUESTS", "အသင်းဝင်ခွင့်တောင်းဆိုချက်များ")}</span><h2>{copy("Players waiting for a reply", "အဖြေစောင့်နေသော ကစားသမားများ")}</h2></div><b>{teamRequests.length}</b></div>
-                {teamRequests.length === 0 ? <p className="team-muted-copy">{copy("No pending requests right now.", "လက်ရှိ စောင့်ဆိုင်းနေသော တောင်းဆိုချက် မရှိပါ။")}</p> : <div className="team-request-list">{teamRequests.map((request) => <div key={request.id}><div className="member-avatar">{request.requester?.photo_url ? <img src={request.requester.photo_url} alt="" /> : (request.requester?.display_name ?? "P").slice(0, 1).toUpperCase()}</div><div><b>{request.requester?.display_name ?? copy("Player", "ကစားသမား")}</b><small>{request.requester?.preferred_position ? t(request.requester.preferred_position) : copy("Position not set", "ကစားနေရာမသတ်မှတ်ရသေး")}</small></div><div className="request-actions"><button disabled={teamBusy} onClick={() => decideTeamRequest(request.id, false)}>{copy("DECLINE", "ငြင်းမည်")}</button><button disabled={teamBusy} onClick={() => decideTeamRequest(request.id, true)}>{copy("APPROVE", "လက်ခံမည်")}</button></div></div>)}</div>}
+                <div className="team-section-heading"><div><span>{copy("JOIN REQUESTS", "အသင်းဝင်ခွင့်တောင်းဆိုချက်များ")}</span><h2>{copy("Players waiting for a reply", "အဖြေစောင့်နေသော ကစားသမားများ")}</h2></div><b>{teamRequests.length}</b><button type="button" className="mobile-section-toggle" aria-expanded={mobileTeamRequestsOpen} aria-controls="mobile-team-requests" onClick={() => setMobileTeamRequestsOpen((current) => !current)}><span>{mobileTeamRequestsOpen ? copy("CLOSE", "ပိတ်ရန်") : copy("REVIEW", "စစ်ဆေးရန်")}</span><b aria-hidden="true">{mobileTeamRequestsOpen ? "−" : "+"}</b></button></div>
+                <div id="mobile-team-requests" className={`mobile-collapsible-content ${mobileTeamRequestsOpen ? "is-open" : ""}`}>
+                  {teamRequests.length === 0 ? <p className="team-muted-copy">{copy("No pending requests right now.", "လက်ရှိ စောင့်ဆိုင်းနေသော တောင်းဆိုချက် မရှိပါ။")}</p> : <div className="team-request-list">{teamRequests.map((request) => <div key={request.id}><div className="member-avatar">{request.requester?.photo_url ? <img src={request.requester.photo_url} alt="" /> : (request.requester?.display_name ?? "P").slice(0, 1).toUpperCase()}</div><div><b>{request.requester?.display_name ?? copy("Player", "ကစားသမား")}</b><small>{request.requester?.preferred_position ? t(request.requester.preferred_position) : copy("Position not set", "ကစားနေရာမသတ်မှတ်ရသေး")}</small></div><div className="request-actions"><button disabled={teamBusy} onClick={() => decideTeamRequest(request.id, false)}>{copy("DECLINE", "ငြင်းမည်")}</button><button disabled={teamBusy} onClick={() => decideTeamRequest(request.id, true)}>{copy("APPROVE", "လက်ခံမည်")}</button></div></div>)}</div>}
+                </div>
               </div>}
             </>
           )}
@@ -4655,10 +4743,11 @@ export default function Home() {
               <h1>{profile?.display_name ?? user?.email?.split("@")[0] ?? "Player"}</h1>
               <p>{user?.email}</p>
             </div>
-            <div className="profile-hero-actions">
-              <button onClick={() => router.push("/safety")}>{copy("TRUST & SAFETY", "ယုံကြည်မှုနှင့် လုံခြုံရေး")}</button>
-              <button onClick={() => setProfileOpen(true)}>{copy("EDIT PROFILE", "ကိုယ်ရေးအချက်အလက် ပြင်မည်")}</button>
-              <button onClick={signOut}>{copy("SIGN OUT", "အကောင့်ထွက်မည်")}</button>
+            <div className={`profile-hero-actions ${mobileProfileMenuOpen ? "mobile-expanded" : ""}`}>
+              <button className="profile-trust-action" onClick={() => router.push("/safety")}>{copy("TRUST & SAFETY", "ယုံကြည်မှုနှင့် လုံခြုံရေး")}</button>
+              <button className="profile-edit-action" onClick={() => setProfileOpen(true)}>{copy("EDIT PROFILE", "ကိုယ်ရေးအချက်အလက် ပြင်မည်")}</button>
+              <button className="profile-signout-action" onClick={signOut}>{copy("SIGN OUT", "အကောင့်ထွက်မည်")}</button>
+              <button className="profile-more-action" type="button" aria-expanded={mobileProfileMenuOpen} onClick={() => setMobileProfileMenuOpen((current) => !current)}>{mobileProfileMenuOpen ? copy("LESS", "ပိတ်ရန်") : copy("MORE", "နောက်ထပ်")}</button>
             </div>
           </div>
           <div className="profile-stats">
@@ -4667,28 +4756,36 @@ export default function Home() {
             <div><b>{selectedProfileLocation?.township ?? profile?.area ?? "—"}</b><span>{copy("TOWNSHIP", "မြို့နယ်")}</span></div>
             <div><b>{profile?.skill_level ?? "—"}</b><span>{copy("SKILL", "အဆင့်")}</span></div>
           </div>
-          <div className="profile-panels">
-            <div>
-              <span>{t("AVAILABILITY")}</span>
-              <h3>{availabilitySummary(profile?.availability_slots)}</h3>
-              <p>{copy("Shown to captains when you request to join a match.", "ပွဲဝင်ခွင့်တောင်းသည့်အခါ အသင်းခေါင်းဆောင်များ မြင်နိုင်သည်။")}</p>
-              <button onClick={() => setProfileOpen(true)}>{t("UPDATE")}</button>
+          <section className="profile-details-block">
+            <div className="profile-mobile-section-heading">
+              <div><span>{copy("PLAYER DETAILS", "ကစားသမားအချက်အလက်")}</span><h2>{copy("Availability and position", "အားလပ်ချိန်နှင့် ကစားနေရာ")}</h2></div>
+              <button type="button" className="mobile-section-toggle" aria-expanded={mobileProfileDetailsOpen} aria-controls="mobile-profile-details" onClick={() => setMobileProfileDetailsOpen((current) => !current)}><span>{mobileProfileDetailsOpen ? copy("CLOSE", "ပိတ်ရန်") : copy("VIEW", "ကြည့်ရန်")}</span><b aria-hidden="true">{mobileProfileDetailsOpen ? "−" : "+"}</b></button>
             </div>
-            <div>
-              <span>{copy("PLAYER DETAILS", "ကစားသမားအချက်အလက်")}</span>
-              <h3>{profile?.preferred_position ? t(profile.preferred_position) : copy("Position not set", "ကစားနေရာ မသတ်မှတ်ရသေးပါ")}</h3>
-              <p>{privateContact?.contact_number ? copy("Private contact saved separately.", "ကိုယ်ပိုင်ဆက်သွယ်ရန်ကို သီးခြားသိမ်းထားသည်။") : copy("Emergency/contact information is stored separately and shown only to you in this MVP slice.", "အရေးပေါ်/ဆက်သွယ်ရန်အချက်အလက်များကို သီးခြားသိမ်းထားပြီး ဤအဆင့်တွင် သင်တစ်ဦးတည်းသာမြင်နိုင်သည်။")}</p>
-              <button onClick={() => setProfileOpen(true)}>{copy("MANAGE PRIVATE INFO", "ကိုယ်ပိုင်အချက်အလက် စီမံမည်")}</button>
+            <div id="mobile-profile-details" className={`profile-panels mobile-collapsible-content ${mobileProfileDetailsOpen ? "is-open" : ""}`}>
+              <div>
+                <span>{t("AVAILABILITY")}</span>
+                <h3>{availabilitySummary(profile?.availability_slots)}</h3>
+                <p>{copy("Shown to captains when you request to join a match.", "ပွဲဝင်ခွင့်တောင်းသည့်အခါ အသင်းခေါင်းဆောင်များ မြင်နိုင်သည်။")}</p>
+                <button onClick={() => setProfileOpen(true)}>{t("UPDATE")}</button>
+              </div>
+              <div>
+                <span>{copy("PLAYER DETAILS", "ကစားသမားအချက်အလက်")}</span>
+                <h3>{profile?.preferred_position ? t(profile.preferred_position) : copy("Position not set", "ကစားနေရာ မသတ်မှတ်ရသေးပါ")}</h3>
+                <p>{privateContact?.contact_number ? copy("Private contact saved separately.", "ကိုယ်ပိုင်ဆက်သွယ်ရန်ကို သီးခြားသိမ်းထားသည်။") : copy("Emergency/contact information is stored separately and shown only to you in this MVP slice.", "အရေးပေါ်/ဆက်သွယ်ရန်အချက်အလက်များကို သီးခြားသိမ်းထားပြီး ဤအဆင့်တွင် သင်တစ်ဦးတည်းသာမြင်နိုင်သည်။")}</p>
+                <button onClick={() => setProfileOpen(true)}>{copy("MANAGE PRIVATE INFO", "ကိုယ်ပိုင်အချက်အလက် စီမံမည်")}</button>
+              </div>
             </div>
-          </div>
+          </section>
           <div className="profile-history-section">
-            <div className="team-section-heading"><div><span>{copy("PLAYER MATCH HISTORY", "ကစားသမား ပွဲမှတ်တမ်း")}</span><h2>{copy("Your completed games", "သင်ကစားပြီးသောပွဲများ")}</h2></div><b>{myMatchHistory.length}</b></div>
-            <div className="profile-history-metrics"><div><b>{myMatchHistory.filter((item) => item.attendanceStatus === "attended").length}</b><span>{copy("ATTENDED", "တက်ရောက်")}</span></div><div><b>{myMatchHistory.filter((item) => item.attendanceStatus === "no_show").length}</b><span>{copy("NO-SHOW", "မလာ")}</span></div><div><b>{myMatchHistory.filter((item) => item.isMvp).length}</b><span>{copy("MVP AWARDS", "အကောင်းဆုံးဆု")}</span></div></div>
-            {myMatchHistoryLoading ? <p className="team-muted-copy">{copy("Loading your history…", "သင့်ပွဲမှတ်တမ်း ဖွင့်နေသည်…")}</p> : myMatchHistory.length === 0 ? <p className="team-muted-copy">{copy("Your post-match records will appear here.", "သင့်ပွဲပြီးနောက် မှတ်တမ်းများကို ဤနေရာတွင် မြင်ရမည်။")}</p> : <div className="profile-history-list">{myMatchHistory.slice(0, 8).map((history) => <article key={history.id}>
-              <div><span>{new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(history.startsAt))}</span><b>{history.homeTeamName} vs {history.awayTeamName}</b><small>{history.attendanceStatus ? copy(`Attendance: ${attendanceLabel(history.attendanceStatus)}`, `တက်ရောက်မှု: ${attendanceLabel(history.attendanceStatus)}`) : copy("Attendance pending", "တက်ရောက်မှု စောင့်နေသည်")}{history.isMvp ? ` · ${copy("MATCH MVP", "ပွဲစဉ်အကောင်းဆုံး")}` : ""}</small></div>
-              <strong>{history.outcome === "no_contest" ? copy("NO CONTEST", "ပွဲမဖြစ်") : history.outcome === "played" ? `${history.homeScore} — ${history.awayScore}` : history.resultState === "disputed" ? copy("DISPUTED", "မကိုက်ညီ") : copy("PENDING", "စောင့်နေ")}</strong>
-              {history.roomAccessible && <button onClick={() => router.push(`/matches/${history.id}`)}>→</button>}
-            </article>)}</div>}
+            <div className="team-section-heading"><div><span>{copy("PLAYER MATCH HISTORY", "ကစားသမား ပွဲမှတ်တမ်း")}</span><h2>{copy("Your completed games", "သင်ကစားပြီးသောပွဲများ")}</h2></div><b>{myMatchHistory.length}</b><button type="button" className="mobile-section-toggle" aria-expanded={mobileProfileHistoryOpen} aria-controls="mobile-profile-history" onClick={() => setMobileProfileHistoryOpen((current) => !current)}><span>{mobileProfileHistoryOpen ? copy("CLOSE", "ပိတ်ရန်") : copy("VIEW", "ကြည့်ရန်")}</span><b aria-hidden="true">{mobileProfileHistoryOpen ? "−" : "+"}</b></button></div>
+            <div id="mobile-profile-history" className={`mobile-collapsible-content ${mobileProfileHistoryOpen ? "is-open" : ""}`}>
+              <div className="profile-history-metrics"><div><b>{myMatchHistory.filter((item) => item.attendanceStatus === "attended").length}</b><span>{copy("ATTENDED", "တက်ရောက်")}</span></div><div><b>{myMatchHistory.filter((item) => item.attendanceStatus === "no_show").length}</b><span>{copy("NO-SHOW", "မလာ")}</span></div><div><b>{myMatchHistory.filter((item) => item.isMvp).length}</b><span>{copy("MVP AWARDS", "အကောင်းဆုံးဆု")}</span></div></div>
+              {myMatchHistoryLoading ? <p className="team-muted-copy">{copy("Loading your history…", "သင့်ပွဲမှတ်တမ်း ဖွင့်နေသည်…")}</p> : myMatchHistory.length === 0 ? <p className="team-muted-copy">{copy("Your post-match records will appear here.", "သင့်ပွဲပြီးနောက် မှတ်တမ်းများကို ဤနေရာတွင် မြင်ရမည်။")}</p> : <div className="profile-history-list">{myMatchHistory.slice(0, 8).map((history) => <article key={history.id}>
+                <div><span>{new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", { dateStyle: "medium", timeZone: "Asia/Yangon" }).format(new Date(history.startsAt))}</span><b>{history.homeTeamName} vs {history.awayTeamName}</b><small>{history.attendanceStatus ? copy(`Attendance: ${attendanceLabel(history.attendanceStatus)}`, `တက်ရောက်မှု: ${attendanceLabel(history.attendanceStatus)}`) : copy("Attendance pending", "တက်ရောက်မှု စောင့်နေသည်")}{history.isMvp ? ` · ${copy("MATCH MVP", "ပွဲစဉ်အကောင်းဆုံး")}` : ""}</small></div>
+                <strong>{history.outcome === "no_contest" ? copy("NO CONTEST", "ပွဲမဖြစ်") : history.outcome === "played" ? `${history.homeScore} — ${history.awayScore}` : history.resultState === "disputed" ? copy("DISPUTED", "မကိုက်ညီ") : copy("PENDING", "စောင့်နေ")}</strong>
+                {history.roomAccessible && <button onClick={() => router.push(`/matches/${history.id}`)}>→</button>}
+              </article>)}</div>}
+            </div>
           </div>
         </section>
       )}
@@ -4752,7 +4849,8 @@ export default function Home() {
               <label>{copy("TOWNSHIP", "မြို့နယ်")}<select value={profileForm.location_id} onChange={(event) => updateProfileLocation({ location_id: event.target.value })}>{profileTownshipOptions.map((location) => <option value={location.id} key={location.id}>{location.township} · {location.pcode}</option>)}</select></label>
               <label>{copy("POSITION", "ကစားသည့်နေရာ")}<select value={profileForm.preferred_position} onChange={(event) => setProfileForm((current) => ({ ...current, preferred_position: event.target.value as PreferredPosition }))}>{positionOptions.map((position) => <option value={position} key={position}>{t(position)}</option>)}</select></label>
               <label>{copy("SKILL LEVEL", "ကစားအဆင့်")}<select value={profileForm.skill_level} onChange={(event) => setProfileForm((current) => ({ ...current, skill_level: event.target.value as SkillLevel }))}>{skillOptions.map((skill) => <option value={skill} key={skill}>{t(skill)}</option>)}</select></label>
-              <div className="availability-picker wide">
+              <button type="button" className="profile-form-section-toggle wide" aria-expanded={mobileProfileExtrasOpen} aria-controls="mobile-profile-availability" onClick={() => setMobileProfileExtrasOpen((current) => !current)}><span>{copy("AVAILABILITY", "အားလပ်ချိန်")}</span><b>{mobileProfileExtrasOpen ? "−" : "+"}</b></button>
+              <div id="mobile-profile-availability" className={`availability-picker wide mobile-profile-extra ${mobileProfileExtrasOpen ? "is-open" : ""}`}>
                 <span>{copy("AVAILABILITY", "အားလပ်ချိန်")}</span>
                 <div>
                   {availabilityOptions.map((option) => (
@@ -4762,7 +4860,8 @@ export default function Home() {
                   ))}
                 </div>
               </div>
-              <div className="private-fields wide">
+              <button type="button" className="profile-form-section-toggle wide" aria-expanded={mobileProfilePrivateOpen} aria-controls="mobile-profile-private" onClick={() => setMobileProfilePrivateOpen((current) => !current)}><span>{copy("PRIVATE CONTACT", "ကိုယ်ပိုင်ဆက်သွယ်ရန်")}</span><b>{mobileProfilePrivateOpen ? "−" : "+"}</b></button>
+              <div id="mobile-profile-private" className={`private-fields wide mobile-profile-extra ${mobileProfilePrivateOpen ? "is-open" : ""}`}>
                 <span>{copy("PRIVATE CONTACT", "ကိုယ်ပိုင်ဆက်သွယ်ရန်")}</span>
                 <label>{copy("PHONE / CONTACT", "ဖုန်း / ဆက်သွယ်ရန်")}<input value={profileForm.contact_number} onChange={(event) => setProfileForm((current) => ({ ...current, contact_number: event.target.value }))} placeholder="+95..." /></label>
                 <label>{copy("EMERGENCY NAME", "အရေးပေါ်ဆက်သွယ်ရန် အမည်")}<input value={profileForm.emergency_contact_name} onChange={(event) => setProfileForm((current) => ({ ...current, emergency_contact_name: event.target.value }))} /></label>
@@ -4867,16 +4966,21 @@ export default function Home() {
             <span className="section-kicker">{copy("TEAM CAPTAINS", "အသင်းကပ္ပတိန်များ")}</span>
             <h2 id="create-title">{t("CREATE A MATCH")}</h2>
             <p>{copy("Publish your team’s open game. Choose its location, the slots you need, and the match rules.", "အသင်း၏ ပွဲကို တင်ပါ။ တည်နေရာ၊ လိုအပ်သည့်နေရာများနှင့် စည်းကမ်းများကို ရွေးပါ။")}</p>
-            <form onSubmit={createMatch} className="match-form">
-              <label className="wide">{copy("PUBLISHING TEAM", "ပွဲတင်မည့်အသင်း")}
+            <ol className="mobile-form-progress" aria-label={copy("Create match progress", "ပွဲဖန်တီးမှု အဆင့်များ")}>
+              <li className={mobileCreateStep >= 1 ? "active" : ""}><b>1</b><span>{copy("MATCH", "ပွဲ")}</span></li>
+              <li className={mobileCreateStep >= 2 ? "active" : ""}><b>2</b><span>{copy("WHEN & WHERE", "အချိန်နှင့်နေရာ")}</span></li>
+              <li className={mobileCreateStep >= 3 ? "active" : ""}><b>3</b><span>{copy("DETAILS", "အသေးစိတ်")}</span></li>
+            </ol>
+            <form onSubmit={createMatch} noValidate className={`match-form mobile-step-${mobileCreateStep}`}>
+              <label className="wide" data-mobile-step="1">{copy("PUBLISHING TEAM", "ပွဲတင်မည့်အသင်း")}
                 <select value={matchForm.home_team_id} onChange={(event) => setMatchForm((current) => ({ ...current, home_team_id: event.target.value }))} required>
                   {managedTeams.map((team) => <option value={team.id} key={team.id}>{team.name} · {teamMemberships[team.id] === "co_captain" ? copy("Co-captain", "ပူးတွဲကပ္ပတိန်") : copy("Captain", "ကပ္ပတိန်")}</option>)}
                 </select>
               </label>
-              <label className="wide">{t("MATCH TITLE")}
+              <label className="wide" data-mobile-step="1">{t("MATCH TITLE")}
                 <input value={matchForm.title} onChange={(event) => setMatchForm((current) => ({ ...current, title: event.target.value }))} placeholder={copy("e.g. Friday Night Five", "ဥပမာ သောကြာည ၅ ယောက်ပွဲ")} maxLength={90} required />
               </label>
-              <label>{copy("STATE / REGION", "ပြည်နယ် / တိုင်း")}
+              <label data-mobile-step="2">{copy("STATE / REGION", "ပြည်နယ် / တိုင်း")}
                 <select value={matchForm.region} onChange={(event) => {
                   const nextRegion = event.target.value;
                   const nextLocation = locations.find((location) => location.region === nextRegion);
@@ -4885,7 +4989,7 @@ export default function Home() {
                   {regionOptions.map((item) => <option value={item} key={item}>{item}</option>)}
                 </select>
               </label>
-              <label>{copy("CITY / DISTRICT", "ခရိုင် / မြို့")}
+              <label data-mobile-step="2">{copy("CITY / DISTRICT", "ခရိုင် / မြို့")}
                 <select value={matchForm.district} onChange={(event) => {
                   const nextDistrict = event.target.value;
                   const nextLocation = locations.find((location) => location.region === matchForm.region && location.district === nextDistrict);
@@ -4894,7 +4998,7 @@ export default function Home() {
                   {matchDistrictOptions.map((item) => <option value={item} key={item}>{item}</option>)}
                 </select>
               </label>
-              <label>{copy("TOWNSHIP", "မြို့နယ်")}
+              <label data-mobile-step="2">{copy("TOWNSHIP", "မြို့နယ်")}
                 <select value={matchForm.location_id} onChange={(event) => {
                   const nextLocation = locations.find((location) => location.id === event.target.value);
                   setMatchForm((current) => ({ ...current, location_id: event.target.value, area: nextLocation?.township ?? current.area }));
@@ -4902,56 +5006,60 @@ export default function Home() {
                   {matchTownshipOptions.map((location) => <option value={location.id} key={location.id}>{location.township}</option>)}
                 </select>
               </label>
-              <label>{t("VENUE")}
+              <label data-mobile-step="2">{t("VENUE")}
                 <input list="match-verified-venues" value={matchForm.venue} onChange={(event) => setMatchForm((current) => ({ ...current, venue: event.target.value }))} placeholder={copy("Choose a verified venue or type another court", "အတည်ပြုကွင်းရွေးပါ သို့မဟုတ် အခြားကွင်းရေးပါ")} maxLength={120} required />
                 <datalist id="match-verified-venues">{venues.filter((venue) => !venue.locationId || venue.locationId === matchForm.location_id).map((venue) => <option key={venue.id} value={venue.name}>{venue.address}</option>)}</datalist>
               </label>
-              <label>{copy("MATCH DATE", "ပွဲရက်")}
+              <label data-mobile-step="2">{copy("MATCH DATE", "ပွဲရက်")}
                 <input type="date" value={matchForm.date} min={new Date().toISOString().slice(0, 10)} onChange={(event) => setMatchForm((current) => ({ ...current, date: event.target.value }))} required />
               </label>
-              <label>{copy("START TIME", "စတင်ချိန်")}
+              <label data-mobile-step="2">{copy("START TIME", "စတင်ချိန်")}
                 <input type="time" value={matchForm.time} onChange={(event) => setMatchForm((current) => ({ ...current, time: event.target.value }))} required />
               </label>
-              <label>{copy("MATCH FORMAT", "ပွဲပုံစံ")}
+              <label data-mobile-step="3">{copy("MATCH FORMAT", "ပွဲပုံစံ")}
                 <select value={matchForm.format} onChange={(event) => setMatchForm((current) => ({ ...current, format: event.target.value as MatchForm["format"] }))}>
                   <option value="5v5">5v5</option><option value="6v6">6v6</option><option value="7v7">7v7</option>
                 </select>
               </label>
-              <label>{copy("MATCH LEVEL", "အဆင့်")}
+              <label data-mobile-step="3">{copy("MATCH LEVEL", "အဆင့်")}
                 <select value={matchForm.level} onChange={(event) => setMatchForm((current) => ({ ...current, level: event.target.value as MatchForm["level"] }))}>
                   <option value="Casual">{copy("Casual", "ပျော်ပျော်ပါးပါး")}</option><option value="Balanced">{copy("Balanced", "မျှတ")}</option><option value="Competitive">{copy("Competitive", "ပြိုင်ပွဲဆန်")}</option>
                 </select>
               </label>
-              <label>{copy("OPEN PLAYER SLOTS", "ဖွင့်ထားသည့် ကစားသမားနေရာ")}
+              <label data-mobile-step="3">{copy("OPEN PLAYER SLOTS", "ဖွင့်ထားသည့် ကစားသမားနေရာ")}
                 <input type="number" min="0" max="20" value={matchForm.open_player_slots} onChange={(event) => setMatchForm((current) => ({ ...current, open_player_slots: Math.max(0, Math.min(20, Number(event.target.value))) }))} required />
               </label>
-              <label>{copy("OPEN TEAM SLOTS", "ဖွင့်ထားသည့် အသင်းနေရာ")}
+              <label data-mobile-step="3">{copy("OPEN TEAM SLOTS", "ဖွင့်ထားသည့် အသင်းနေရာ")}
                 <input type="number" min="0" max="1" value={matchForm.open_team_slots} onChange={(event) => setMatchForm((current) => ({ ...current, open_team_slots: Math.max(0, Math.min(1, Number(event.target.value))) }))} required />
               </label>
-              <label>{copy("COST TYPE", "ကုန်ကျစရိတ်ပုံစံ")}
+              <label data-mobile-step="3">{copy("COST TYPE", "ကုန်ကျစရိတ်ပုံစံ")}
                 <select value={matchForm.cost_unit} onChange={(event) => setMatchForm((current) => ({ ...current, cost_unit: event.target.value as MatchForm["cost_unit"] }))}>
                   <option value="per_player">{copy("Per player", "ကစားသမားတစ်ဦးလျှင်")}</option><option value="per_team">{copy("Per team", "အသင်းတစ်သင်းလျှင်")}</option><option value="free">{copy("Free", "အခမဲ့")}</option>
                 </select>
               </label>
-              <label>{copy("COST (MMK)", "ကုန်ကျစရိတ် (ကျပ်)")}
+              <label data-mobile-step="3">{copy("COST (MMK)", "ကုန်ကျစရိတ် (ကျပ်)")}
                 <input type="number" min="0" max="1000000" value={matchForm.cost_amount} disabled={matchForm.cost_unit === "free"} onChange={(event) => setMatchForm((current) => ({ ...current, cost_amount: Math.max(0, Math.min(1000000, Number(event.target.value))) }))} required />
               </label>
-              <label>{copy("MATCH DURATION", "ပွဲကြာချိန်")}
+              <label data-mobile-step="3">{copy("MATCH DURATION", "ပွဲကြာချိန်")}
                 <select value={matchForm.duration_minutes} onChange={(event) => setMatchForm((current) => ({ ...current, duration_minutes: Number(event.target.value) }))}>
                   <option value="60">60 {copy("minutes", "မိနစ်")}</option><option value="75">75 {copy("minutes", "မိနစ်")}</option><option value="90">90 {copy("minutes", "မိနစ်")}</option><option value="120">120 {copy("minutes", "မိနစ်")}</option>
                 </select>
               </label>
-              <label>{copy("COURT TYPE", "ကွင်းအမျိုးအစား")}
+              <label data-mobile-step="3">{copy("COURT TYPE", "ကွင်းအမျိုးအစား")}
                 <select value={matchForm.court_type} onChange={(event) => setMatchForm((current) => ({ ...current, court_type: event.target.value as MatchForm["court_type"] }))}>
                   <option value="indoor">{copy("Indoor", "အတွင်းကွင်း")}</option><option value="outdoor">{copy("Outdoor", "အပြင်ကွင်း")}</option>
                 </select>
               </label>
-              <label className="wide">{copy("RULES & ADDITIONAL NOTES", "စည်းကမ်းနှင့် အခြားမှတ်ချက်များ")}
+              <label className="wide" data-mobile-step="3">{copy("RULES & ADDITIONAL NOTES", "စည်းကမ်းနှင့် အခြားမှတ်ချက်များ")}
                 <textarea value={matchForm.notes} onChange={(event) => setMatchForm((current) => ({ ...current, notes: event.target.value }))} maxLength={2000} placeholder={copy("Jersey colours, arrival time, payment details, or anything players should know.", "အင်္ကျီအရောင်၊ ရောက်ရမည့်အချိန်၊ ငွေပေးချေမှုနှင့် သိထားသင့်သည့်အချက်များ။")} />
               </label>
-              <p className="match-form-note wide">{copy("At least one player or team slot must be open. You can manage confirmations from the match room next.", "ကစားသမား သို့မဟုတ် အသင်းနေရာ အနည်းဆုံးတစ်နေရာ ဖွင့်ထားရမည်။ နောက်တစ်ဆင့်တွင် ပွဲခန်းမှ အတည်ပြုမှုများကို စီမံနိုင်မည်။")}</p>
+              <p className="match-form-note wide" data-mobile-step="3">{copy("At least one player or team slot must be open. You can manage confirmations from the match room next.", "ကစားသမား သို့မဟုတ် အသင်းနေရာ အနည်းဆုံးတစ်နေရာ ဖွင့်ထားရမည်။ နောက်တစ်ဆင့်တွင် ပွဲခန်းမှ အတည်ပြုမှုများကို စီမံနိုင်မည်။")}</p>
               {matchError && <div className="auth-error wide" role="alert">{matchError}</div>}
-              <button type="submit" disabled={matchBusy}>{matchBusy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>
+              <button type="submit" data-mobile-step="3" disabled={matchBusy}>{matchBusy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>
+              <div className="mobile-form-navigation">
+                {mobileCreateStep > 1 && <button type="button" onClick={() => { setMatchError(""); setMobileCreateStep((mobileCreateStep - 1) as 1 | 2); }}>{copy("← BACK", "← နောက်သို့")}</button>}
+                {mobileCreateStep < 3 && <button type="button" className="primary" onClick={advanceMobileCreateStep}>{copy("CONTINUE", "ဆက်မည်")} →</button>}
+              </div>
             </form>
           </section>
         </div>
