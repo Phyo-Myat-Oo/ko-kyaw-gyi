@@ -2,13 +2,15 @@
 
 /* eslint-disable @next/next/no-img-element -- Supabase user uploads and draggable local crop previews intentionally use native image elements. */
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAppLanguage } from "@/lib/use-app-language";
 import { useFormControlNames } from "@/lib/use-form-control-names";
+import { normalizeSearchValue, rankMatchSearchFacet } from "@/lib/match-search";
+import type { MatchSearchCategory, MatchSearchFacet } from "@/lib/match-search";
 
 const InteractiveMatchMap = dynamic(() => import("@/components/interactive-match-map"), { ssr: false });
 
@@ -16,8 +18,10 @@ type Venue = {
   id: string;
   locationId?: string;
   name: string;
+  nameMm?: string | null;
   area: string;
   address: string;
+  addressMm?: string | null;
   lat: number;
   lng: number;
   courtType?: "indoor" | "outdoor";
@@ -29,6 +33,7 @@ type Match = {
   awayTeamId?: string | null;
   visibility: "public" | "teams";
   venueId: string;
+  locationId?: string | null;
   venue: string;
   area: string;
   latitude: number;
@@ -42,6 +47,7 @@ type Match = {
   fee: string;
   format: string;
   organizer: string;
+  teamNames?: string[];
   openPlayerSlots: number;
   openTeamSlots: number;
   costAmount: number;
@@ -334,8 +340,11 @@ type LegacyAvailabilitySlot = "weekday_evening" | "weekday_late" | "saturday_mor
 type LocationOption = {
   id: string;
   region: string;
+  regionMm?: string | null;
   district: string;
+  districtMm?: string | null;
   township: string;
+  townshipMm?: string | null;
   pcode: string;
   latitude: number | null;
   longitude: number | null;
@@ -854,24 +863,30 @@ const fallbackVenues: Venue[] = [
   {
     id: "thuwunna",
     name: "Thuwunna Futsal Arena",
+    nameMm: "သုဝဏ္ဏ ဖူဆယ်ကွင်း",
     area: "Thingangyun",
     address: "Waizayantar Road, Thingangyun, Yangon",
+    addressMm: "ဝေဇယန္တာလမ်း၊ သင်္ဃန်းကျွန်း၊ ရန်ကုန်",
     lat: 16.8218,
     lng: 96.1866,
   },
   {
     id: "hlaing",
     name: "Hlaing Indoor Court",
+    nameMm: "လှိုင် မိုးလုံလေလုံကွင်း",
     area: "Hlaing",
     address: "Insein Road, Hlaing Township, Yangon",
+    addressMm: "အင်းစိန်လမ်း၊ လှိုင်မြို့နယ်၊ ရန်ကုန်",
     lat: 16.8486,
     lng: 96.1325,
   },
   {
     id: "sanchaung",
     name: "Sanchaung Sports Hub",
+    nameMm: "စမ်းချောင်း အားကစားကွင်း",
     area: "Sanchaung",
     address: "Baho Road, Sanchaung Township, Yangon",
+    addressMm: "ဗဟိုလမ်း၊ စမ်းချောင်းမြို့နယ်၊ ရန်ကုန်",
     lat: 16.8057,
     lng: 96.1378,
   },
@@ -894,6 +909,7 @@ const starterMatches: Match[] = [
     fee: "8,000 MMK",
     format: "5v5 · 90 min",
     organizer: "Ko Min Thant",
+    teamNames: ["Ko Min Thant"],
     openPlayerSlots: 2,
     openTeamSlots: 0,
     costAmount: 8000,
@@ -917,6 +933,7 @@ const starterMatches: Match[] = [
     fee: "35,000 MMK / team",
     format: "5v5 · 60 min",
     organizer: "Falcon FC",
+    teamNames: ["Falcon FC"],
     openPlayerSlots: 0,
     openTeamSlots: 1,
     costAmount: 35000,
@@ -940,6 +957,7 @@ const starterMatches: Match[] = [
     fee: "7,000 MMK",
     format: "5v5 · 90 min",
     organizer: "May Zin Oo",
+    teamNames: ["May Zin Oo"],
     openPlayerSlots: 1,
     openTeamSlots: 0,
     costAmount: 7000,
@@ -963,6 +981,58 @@ function yangonDayKey(value: Date) {
   }).formatToParts(value);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function formatMatchCardDate(startsAt: string, language: "EN" | "MM") {
+  const value = new Date(startsAt);
+  if (Number.isNaN(value.getTime())) return "";
+  if (language === "MM") {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      timeZone: "Asia/Yangon",
+    }).formatToParts(value);
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+    const weekdays: Record<string, string> = {
+      Sun: "တနင်္ဂနွေ", Mon: "တနင်္လာ", Tue: "အင်္ဂါ", Wed: "ဗုဒ္ဓဟူး", Thu: "ကြာသပတေး", Fri: "သောကြာ", Sat: "စနေ",
+    };
+    const months: Record<string, string> = {
+      Jan: "ဇန်", Feb: "ဖေ", Mar: "မတ်", Apr: "ဧ", May: "မေ", Jun: "ဇွန်",
+      Jul: "ဇူ", Aug: "ဩ", Sep: "စက်", Oct: "အောက်", Nov: "နို", Dec: "ဒီ",
+    };
+    return `${weekdays[part("weekday")] ?? part("weekday")}၊ ${months[part("month")] ?? part("month")} ${toMyanmarDigits(part("day"))}`;
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "Asia/Yangon",
+  }).format(value);
+}
+
+function formatMatchCardTime(startsAt: string, language: "EN" | "MM") {
+  const value = new Date(startsAt);
+  if (Number.isNaN(value.getTime())) return "";
+  if (language === "MM") {
+    const time = new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone: "Asia/Yangon",
+    }).format(value);
+    return toMyanmarDigits(time);
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Yangon",
+  }).format(value);
+}
+
+function toMyanmarDigits(value: string) {
+  const digits = "၀၁၂၃၄၅၆၇၈၉";
+  return value.replace(/\d/gu, (digit) => digits[Number(digit)] ?? digit);
 }
 
 function matchLevelForFilter(level: string) {
@@ -1095,6 +1165,9 @@ export default function Home() {
   const [adminEntityActionError, setAdminEntityActionError] = useState("");
   const [discoverView, setDiscoverView] = useState<DiscoverView>("list");
   const [matchSearch, setMatchSearch] = useState("");
+  const [matchSearchOpen, setMatchSearchOpen] = useState(false);
+  const [activeMatchSuggestion, setActiveMatchSuggestion] = useState(-1);
+  const matchSearchFieldRef = useRef<HTMLDivElement | null>(null);
   const [dateFilter, setDateFilter] = useState<DateFilter>("this_week");
   const [level, setLevel] = useState("All levels");
   const [costFilter, setCostFilter] = useState<CostFilter>("any");
@@ -1842,7 +1915,7 @@ export default function Home() {
   async function loadVerifiedVenues() {
     const { data } = await supabase
       .from("venues")
-      .select("id,location_id,name,address,latitude,longitude,court_type,location:locations!venues_location_id_fkey(township)")
+      .select("id,location_id,name,name_mm,address,address_mm,latitude,longitude,court_type,location:locations!venues_location_id_fkey(township,township_mm)")
       .order("name", { ascending: true });
     if (!data?.length) {
       setVenues(fallbackVenues);
@@ -1850,10 +1923,10 @@ export default function Home() {
     }
     setVenues(data.map((row) => {
       const locationValue = row.location as unknown;
-      const location = Array.isArray(locationValue) ? locationValue[0] as { township?: string } | undefined : locationValue as { township?: string } | null;
+      const location = Array.isArray(locationValue) ? locationValue[0] as { township?: string; township_mm?: string | null } | undefined : locationValue as { township?: string; township_mm?: string | null } | null;
       return {
-        id: String(row.id), locationId: String(row.location_id), name: String(row.name),
-        area: String(location?.township ?? "Yangon"), address: String(row.address),
+        id: String(row.id), locationId: String(row.location_id), name: String(row.name), nameMm: row.name_mm ? String(row.name_mm) : null,
+        area: String(location?.township ?? "Yangon"), address: String(row.address), addressMm: row.address_mm ? String(row.address_mm) : null,
         lat: Number(row.latitude), lng: Number(row.longitude),
         courtType: row.court_type === "outdoor" ? "outdoor" : "indoor",
       } satisfies Venue;
@@ -2171,14 +2244,25 @@ export default function Home() {
     async function loadLocations() {
       const { data } = await supabase
         .from("locations")
-        .select("id,region,district,township,pcode,latitude,longitude")
+        .select("id,region,region_mm,district,district_mm,township,township_mm,pcode,latitude,longitude")
         .eq("is_active", true)
         .order("region", { ascending: true })
         .order("district", { ascending: true })
         .order("township", { ascending: true });
 
       if (!mounted || !data) return;
-      setLocations(data as LocationOption[]);
+      setLocations(data.map((location) => ({
+        id: String(location.id),
+        region: String(location.region),
+        regionMm: location.region_mm ? String(location.region_mm) : null,
+        district: String(location.district),
+        districtMm: location.district_mm ? String(location.district_mm) : null,
+        township: String(location.township),
+        townshipMm: location.township_mm ? String(location.township_mm) : null,
+        pcode: String(location.pcode),
+        latitude: location.latitude == null ? null : Number(location.latitude),
+        longitude: location.longitude == null ? null : Number(location.longitude),
+      })));
     }
 
     supabase.auth.getUser().then(({ data }) => {
@@ -2211,7 +2295,7 @@ export default function Home() {
     async function loadMatches() {
       const { data, error } = await supabase
         .from("matches")
-        .select("id,home_team_id,away_team_id,status,visibility,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name),match_location:locations!matches_location_id_fkey(latitude,longitude)")
+        .select("id,home_team_id,away_team_id,location_id,status,visibility,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name),away_team:teams!matches_away_team_id_fkey(name),match_location:locations!matches_location_id_fkey(latitude,longitude)")
         .in("status", ["open", "scheduled"])
         .gte("starts_at", new Date().toISOString())
         .order("starts_at", { ascending: true })
@@ -2236,6 +2320,10 @@ export default function Home() {
         const team = Array.isArray(teamValue)
           ? (teamValue[0] as { name?: string } | undefined)
           : (teamValue as { name?: string } | null);
+        const awayTeamValue = row.away_team as unknown;
+        const awayTeam = Array.isArray(awayTeamValue)
+          ? (awayTeamValue[0] as { name?: string } | undefined)
+          : (awayTeamValue as { name?: string } | null);
         const locationValue = row.match_location as unknown;
         const matchLocation = Array.isArray(locationValue)
           ? (locationValue[0] as { latitude?: number | string | null; longitude?: number | string | null } | undefined)
@@ -2278,6 +2366,7 @@ export default function Home() {
           awayTeamId: typeof row.away_team_id === "string" ? row.away_team_id : null,
           visibility: row.visibility === "teams" ? "teams" : "public",
           venueId,
+          locationId: typeof row.location_id === "string" ? row.location_id : mappedVenue.locationId ?? null,
           venue: String(row.venue),
           area: normalizedArea,
           latitude: Number(matchLocation?.latitude ?? mappedVenue.lat),
@@ -2291,6 +2380,7 @@ export default function Home() {
           fee,
           format: `${row.format} · ${duration} min · ${court}`,
           organizer: teamName,
+          teamNames: Array.from(new Set([teamName, awayTeam?.name].filter((name): name is string => Boolean(name)))),
           openPlayerSlots: playerSlots,
           openTeamSlots: teamSlots,
           costAmount,
@@ -2424,13 +2514,167 @@ export default function Home() {
   }, [locations, profileForm.location_id]);
 
   const selectedVenue = venues.find((venue) => venue.id === selectedVenueId) ?? venues[0];
+  const matchSearchFacets = useMemo(() => {
+    const facets = new Map<string, MatchSearchFacet>();
+    const addFacet = (matchId: string, facet: Omit<MatchSearchFacet, "matchIds">) => {
+      const current = facets.get(facet.id);
+      if (current) {
+        current.matchIds = Array.from(new Set([...current.matchIds, matchId]));
+        current.searchValues = Array.from(new Set([...current.searchValues, ...facet.searchValues].filter(Boolean)));
+        return;
+      }
+      facets.set(facet.id, { ...facet, matchIds: [matchId], searchValues: Array.from(new Set(facet.searchValues.filter(Boolean))) });
+    };
+    const aliasesFor = (value: string) => {
+      const aliases: Record<string, string[]> = {
+        Thingangyun: ["Thingan Gyun", "Thingangyun Township", "သင်္ဃန်းကျွန်း"],
+        "Thuwunna Futsal Arena": ["Thuwana", "Thuwunna", "သုဝဏ္ဏ", "သုဝဏ္ဏ ဖူဆယ်ကွင်း"],
+        Hlaing: ["Hline", "လှိုင်"],
+        Sanchaung: ["San Chaung", "စမ်းချောင်း"],
+        "Players needed": ["player needed", "open player slots", "ကစားသမားလိုအပ်"],
+        "Opponent needed": ["team needed", "open team slot", "ပြိုင်ဘက်အသင်းလိုအပ်"],
+      };
+      return aliases[value] ?? [];
+    };
+
+    matches.filter((match) => match.visibility === "public").forEach((match) => {
+      const venue = venues.find((item) => item.id === match.venueId)
+        ?? venues.find((item) => item.name.toLocaleLowerCase() === match.venue.toLocaleLowerCase());
+      const location = locations.find((item) => item.id === match.locationId)
+        ?? locations.find((item) => item.id === venue?.locationId)
+        ?? locations.find((item) => item.township.toLocaleLowerCase() === match.area.toLocaleLowerCase());
+      const townshipEn = location?.township ?? match.area;
+      const townshipMm = location?.townshipMm ?? myanmarCopy[townshipEn] ?? null;
+
+      addFacet(match.id, {
+        id: `township:${location?.id ?? townshipEn}`,
+        category: "township",
+        labelEn: townshipEn,
+        labelMm: townshipMm,
+        metaEn: location ? [location.district, location.region].filter(Boolean).join(" · ") : "Township",
+        metaMm: location ? [location.districtMm, location.regionMm].filter(Boolean).join(" · ") : "မြို့နယ်",
+        searchValues: [
+          townshipEn, townshipMm ?? "", location?.district ?? "", location?.districtMm ?? "",
+          location?.region ?? "", location?.regionMm ?? "", location?.pcode ?? "", ...aliasesFor(townshipEn),
+        ],
+      });
+
+      const venueEn = venue?.name ?? match.venue;
+      const venueMm = venue?.nameMm ?? myanmarCopy[venueEn] ?? null;
+      addFacet(match.id, {
+        id: `venue:${venue?.id ?? venueEn}`,
+        category: "venue",
+        labelEn: venueEn,
+        labelMm: venueMm,
+        metaEn: venue?.address ?? townshipEn,
+        metaMm: venue?.addressMm ?? townshipMm ?? "",
+        searchValues: [venueEn, venueMm ?? "", venue?.address ?? "", venue?.addressMm ?? "", match.venue, ...aliasesFor(venueEn)],
+      });
+
+      const searchableTeamNames = match.teamNames?.filter(Boolean) ?? [];
+      searchableTeamNames.forEach((teamName) => addFacet(match.id, {
+        id: `team:${teamName.toLocaleLowerCase()}`,
+        category: "team",
+        labelEn: teamName,
+        labelMm: myanmarCopy[teamName] ?? null,
+        metaEn: `Team · ${townshipEn}`,
+        metaMm: `အသင်း · ${townshipMm ?? townshipEn}`,
+        searchValues: [teamName, myanmarCopy[teamName] ?? "", match.organizer],
+      }));
+      if (match.organizer && !searchableTeamNames.some((teamName) => normalizeSearchValue(teamName) === normalizeSearchValue(match.organizer))) {
+        addFacet(match.id, {
+          id: `organizer:${match.organizer.toLocaleLowerCase()}`,
+          category: "team",
+          labelEn: match.organizer,
+          labelMm: myanmarCopy[match.organizer] ?? null,
+          metaEn: `Organizer · ${townshipEn}`,
+          metaMm: `စီစဉ်သူ · ${townshipMm ?? townshipEn}`,
+          searchValues: [match.organizer, myanmarCopy[match.organizer] ?? ""],
+        });
+      }
+
+      addFacet(match.id, {
+        id: `match:${match.id}`,
+        category: "match",
+        labelEn: match.title,
+        labelMm: myanmarCopy[match.title] ?? null,
+        metaEn: `${venueEn} · ${match.time}`,
+        metaMm: `${venueMm ?? venueEn} · ${match.time}`,
+        searchValues: [match.title, myanmarCopy[match.title] ?? ""],
+      });
+
+      const formatLabel = match.format.split("·")[0]?.trim() || match.format;
+      addFacet(match.id, {
+        id: `detail:format:${formatLabel.toLocaleLowerCase()}`,
+        category: "detail",
+        labelEn: formatLabel,
+        labelMm: myanmarCopy[formatLabel] ?? formatLabel,
+        metaEn: "Match format",
+        metaMm: "ပွဲပုံစံ",
+        searchValues: [match.format, formatLabel, myanmarCopy[match.format] ?? "", myanmarCopy[formatLabel] ?? ""],
+      });
+      const levelLabel = matchLevelForFilter(match.level);
+      addFacet(match.id, {
+        id: `detail:level:${levelLabel.toLocaleLowerCase()}`,
+        category: "detail",
+        labelEn: levelLabel,
+        labelMm: myanmarCopy[levelLabel] ?? null,
+        metaEn: "Skill level",
+        metaMm: "ကစားမှုအဆင့်",
+        searchValues: [match.level, levelLabel, myanmarCopy[match.level] ?? "", myanmarCopy[levelLabel] ?? ""],
+      });
+      if (match.openPlayerSlots > 0) addFacet(match.id, {
+        id: "detail:players-needed",
+        category: "detail",
+        labelEn: "Players needed",
+        labelMm: myanmarCopy["Players needed"],
+        metaEn: "Open player slots",
+        metaMm: "ကစားသမားနေရာလွတ်",
+        searchValues: ["Players needed", myanmarCopy["Players needed"], match.need, ...aliasesFor("Players needed")],
+      });
+      if (match.openTeamSlots > 0) addFacet(match.id, {
+        id: "detail:opponent-needed",
+        category: "detail",
+        labelEn: "Opponent needed",
+        labelMm: myanmarCopy["Opponent needed"],
+        metaEn: "Open team slot",
+        metaMm: "ပြိုင်ဘက်အသင်းနေရာလွတ်",
+        searchValues: ["Opponent needed", myanmarCopy["Opponent needed"], match.need, ...aliasesFor("Opponent needed")],
+      });
+    });
+
+    return Array.from(facets.values());
+  }, [locations, matches, venues]);
+  const rankedMatchSuggestions = useMemo(() => {
+    const limits: Record<MatchSearchCategory, number> = { township: 2, venue: 2, team: 2, match: 2, detail: 2 };
+    const counts: Record<MatchSearchCategory, number> = { township: 0, venue: 0, team: 0, match: 0, detail: 0 };
+    const order: Record<MatchSearchCategory, number> = { township: 0, venue: 1, team: 2, match: 3, detail: 4 };
+    return matchSearchFacets
+      .map((facet) => rankMatchSearchFacet(facet, matchSearch))
+      .filter((facet): facet is NonNullable<typeof facet> => Boolean(facet))
+      .sort((left, right) => order[left.category] - order[right.category] || right.score - left.score || left.labelEn.localeCompare(right.labelEn))
+      .filter((facet) => {
+        if (counts[facet.category] >= limits[facet.category]) return false;
+        counts[facet.category] += 1;
+        return true;
+      })
+      .slice(0, 10);
+  }, [matchSearch, matchSearchFacets]);
+  const matchSearchScores = useMemo(() => {
+    const scores = new Map<string, number>();
+    matchSearchFacets.forEach((facet) => {
+      const ranked = rankMatchSearchFacet(facet, matchSearch);
+      if (!ranked) return;
+      facet.matchIds.forEach((matchId) => scores.set(matchId, Math.max(scores.get(matchId) ?? 0, ranked.score)));
+    });
+    return scores;
+  }, [matchSearch, matchSearchFacets]);
   const filteredMatches = useMemo(
     () => {
-      const query = matchSearch.trim().toLocaleLowerCase();
-      return matches.filter((match) => {
+      const hasQuery = Boolean(matchSearch.trim());
+      return matches.map((match) => ({ match, searchScore: matchSearchScores.get(match.id) ?? 0 })).filter(({ match, searchScore }) => {
         if (match.visibility !== "public") return false;
-        const matchesSearch = !query || [match.area, match.venue, match.title, match.organizer]
-          .some((value) => value.toLocaleLowerCase().includes(query));
+        const matchesSearch = !hasQuery || searchScore > 0;
         const matchesLevel = level === "All levels" || matchLevelForFilter(match.level) === level;
         const matchesCost = costFilter === "any"
           || (costFilter === "free" && (match.costUnit === "free" || match.costAmount === 0))
@@ -2441,9 +2685,12 @@ export default function Home() {
           || (slotFilter === "teams" && match.openTeamSlots > 0)
           || (slotFilter === "either" && (match.openPlayerSlots > 0 || match.openTeamSlots > 0));
         return matchesSearch && matchesLevel && matchesCost && matchesSlots && matchesDateFilter(match.startsAt, dateFilter);
-      });
+      }).sort((left, right) => hasQuery
+        ? right.searchScore - left.searchScore || new Date(left.match.startsAt).getTime() - new Date(right.match.startsAt).getTime()
+        : new Date(left.match.startsAt).getTime() - new Date(right.match.startsAt).getTime())
+        .map(({ match }) => match);
     },
-    [costFilter, dateFilter, level, matchSearch, matches, slotFilter],
+    [costFilter, dateFilter, level, matchSearch, matches, matchSearchScores, slotFilter],
   );
   const mapMatches = useMemo(
     () => filteredMatches.filter((match) => Number.isFinite(match.latitude) && Number.isFinite(match.longitude)),
@@ -2763,8 +3010,11 @@ export default function Home() {
     const matchingLocationIds = locations
       .filter((location) => [
         location.region,
+        location.regionMm ?? "",
         location.district,
+        location.districtMm ?? "",
         location.township,
+        location.townshipMm ?? "",
         location.pcode,
         t(location.region),
         t(location.district),
@@ -3779,6 +4029,7 @@ export default function Home() {
       id: String(matchId),
       homeTeamId: matchForm.home_team_id,
       venueId,
+      locationId: matchForm.location_id,
       venue: matchForm.venue.trim(),
       area: location?.township ?? matchForm.area,
       latitude: Number(location?.latitude ?? selectedVenue.lat),
@@ -3794,6 +4045,7 @@ export default function Home() {
         : `${new Intl.NumberFormat("en-US").format(matchForm.cost_amount)} MMK / ${matchForm.cost_unit === "per_team" ? copy("team", "အသင်း") : copy("player", "ကစားသမား")}`,
       format: `${matchForm.format} · ${matchForm.duration_minutes} min · ${matchForm.court_type === "indoor" ? copy("Indoor", "အတွင်းကွင်း") : copy("Outdoor", "အပြင်ကွင်း")}`,
       organizer: team?.name ?? copy("Your team", "သင့်အသင်း"),
+      teamNames: [team?.name ?? copy("Your team", "သင့်အသင်း")],
       openPlayerSlots: matchForm.open_player_slots,
       openTeamSlots: matchForm.open_team_slots,
       costAmount: matchForm.cost_unit === "free" ? 0 : matchForm.cost_amount,
@@ -3847,6 +4099,31 @@ export default function Home() {
     if (window.matchMedia("(max-width: 800px)").matches) {
       setDiscoverView("map");
       window.requestAnimationFrame(() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
+  }
+
+  function chooseMatchSearchSuggestion(index: number) {
+    const suggestion = rankedMatchSuggestions[index];
+    if (!suggestion) return;
+    setMatchSearch(language === "MM" ? suggestion.labelMm || suggestion.labelEn : suggestion.labelEn);
+    setMatchSearchOpen(false);
+    setActiveMatchSuggestion(-1);
+  }
+
+  function handleMatchSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setMatchSearchOpen(true);
+      setActiveMatchSuggestion((current) => Math.min(current + 1, rankedMatchSuggestions.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveMatchSuggestion((current) => current <= 0 ? rankedMatchSuggestions.length - 1 : current - 1);
+    } else if (event.key === "Enter" && activeMatchSuggestion >= 0) {
+      event.preventDefault();
+      chooseMatchSearchSuggestion(activeMatchSuggestion);
+    } else if (event.key === "Escape") {
+      setMatchSearchOpen(false);
+      setActiveMatchSuggestion(-1);
     }
   }
 
@@ -3992,10 +4269,74 @@ export default function Home() {
           </section>
 
           <section className="quick-search" aria-label={language === "MM" ? "ပွဲစစ်ထုတ်မှုများ" : "Match filters"}>
-            <label className="match-search-field">
-              <span>⌖ {copy("TOWNSHIP OR VENUE", "မြို့နယ် သို့မဟုတ် ကွင်း")}</span>
-              <input value={matchSearch} onChange={(event) => setMatchSearch(event.target.value)} placeholder={copy("Search a township or venue", "မြို့နယ် သို့မဟုတ် ကွင်းရှာပါ")} />
-            </label>
+            <div
+              className="match-search-field"
+              ref={matchSearchFieldRef}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setMatchSearchOpen(false);
+                  setActiveMatchSuggestion(-1);
+                }
+              }}
+            >
+              <label htmlFor="match-universal-search">
+                <span>⌕ {copy("SEARCH", "ရှာဖွေရန်")}</span>
+                <input
+                  id="match-universal-search"
+                  type="search"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={matchSearchOpen && rankedMatchSuggestions.length > 0}
+                  aria-controls="match-search-suggestions"
+                  aria-activedescendant={activeMatchSuggestion >= 0 ? `match-suggestion-${activeMatchSuggestion}` : undefined}
+                  value={matchSearch}
+                  onChange={(event) => {
+                    setMatchSearch(event.target.value);
+                    setMatchSearchOpen(Boolean(event.target.value.trim()));
+                    setActiveMatchSuggestion(-1);
+                  }}
+                  onFocus={() => setMatchSearchOpen(Boolean(matchSearch.trim()))}
+                  onKeyDown={handleMatchSearchKeyDown}
+                  placeholder={copy("Search matches, teams, townships or venues.", "ပွဲ၊ အသင်း၊ မြို့နယ် သို့မဟုတ် ကွင်းရှာပါ။")}
+                />
+              </label>
+              {matchSearchOpen && rankedMatchSuggestions.length > 0 && (
+                <div className="match-search-suggestions" id="match-search-suggestions" role="listbox" aria-label={copy("Search suggestions", "ရှာဖွေရန်အကြံပြုချက်များ")}>
+                  {(["township", "venue", "team", "match", "detail"] as MatchSearchCategory[]).map((category) => {
+                    const suggestions = rankedMatchSuggestions.filter((suggestion) => suggestion.category === category);
+                    if (!suggestions.length) return null;
+                    const groupLabel = category === "township" ? copy("TOWNSHIPS", "မြို့နယ်များ")
+                      : category === "venue" ? copy("VENUES", "ကွင်းများ")
+                      : category === "team" ? copy("TEAMS", "အသင်းများ")
+                      : category === "match" ? copy("MATCHES", "ပွဲများ")
+                      : copy("MATCH DETAILS", "ပွဲအသေးစိတ်");
+                    return <div className="match-search-group" role="group" aria-label={groupLabel} key={category}>
+                      <span>{groupLabel}</span>
+                      {suggestions.map((suggestion) => {
+                        const index = rankedMatchSuggestions.indexOf(suggestion);
+                        const primary = language === "MM" ? suggestion.labelMm || suggestion.labelEn : suggestion.labelEn;
+                        const secondary = language === "MM" ? suggestion.labelEn : suggestion.labelMm;
+                        const meta = language === "MM" ? suggestion.metaMm || suggestion.metaEn : suggestion.metaEn;
+                        return <button
+                          type="button"
+                          id={`match-suggestion-${index}`}
+                          role="option"
+                          aria-selected={index === activeMatchSuggestion}
+                          className={index === activeMatchSuggestion ? "active" : ""}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => chooseMatchSearchSuggestion(index)}
+                          key={suggestion.id}
+                        >
+                          <b>{primary}</b>
+                          {secondary && secondary !== primary && <small>{secondary}</small>}
+                          {meta && <em>{meta}</em>}
+                        </button>;
+                      })}
+                    </div>;
+                  })}
+                </div>
+              )}
+            </div>
             <button
               type="button"
               className="mobile-filter-toggle"
@@ -4080,7 +4421,7 @@ export default function Home() {
                   return (
                     <article className={`match-card ${match.accent}`} key={match.id}>
                       <button className="card-main" onClick={() => showMatchOnMap(match)}>
-                        <div className="date-block"><b>{t(match.date)}</b><span>{match.time}</span></div>
+                        <div className="date-block"><b>{formatMatchCardDate(match.startsAt, language)}</b><span>{formatMatchCardTime(match.startsAt, language)}</span></div>
                         <div className="match-info">
                           <div className="match-tags">
                             <span>{t(matchLevelForFilter(match.level))}</span>
