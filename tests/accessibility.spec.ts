@@ -61,6 +61,44 @@ test("Myanmar mode updates document language and reflows at 320px", async ({ pag
   await expectWcagAa(page);
 });
 
+test("Myanmar match dates use a full-width mobile row", async ({ page }) => {
+  await page.setViewportSize({ width: 576, height: 900 });
+  await page.goto("/");
+  await waitForApp(page);
+
+  await page.locator(".match-list").evaluate((list) => {
+    list.replaceChildren();
+    const card = document.createElement("article");
+    card.className = "match-card";
+    card.innerHTML = `
+      <button class="card-main" type="button">
+        <div class="date-block"><b>ဗုဒ္ဓဟူးနေ့ ၂၃ ဇူလိုင်</b><span>ည ၇:၀၀</span></div>
+        <div class="match-info"><h3>သုဝဏ္ဏ ညပိုင်းပွဲ</h3><p>သုဝဏ္ဏဖူဆယ်ကွင်း · 5v5</p></div>
+      </button>
+    `;
+    list.append(card);
+    document.querySelector(".app-shell")?.setAttribute("lang", "my");
+  });
+
+  const geometry = await page.locator(".match-list .card-main").evaluate((main) => {
+    const date = main.querySelector<HTMLElement>(".date-block");
+    const label = date?.querySelector<HTMLElement>("b");
+    const mainRect = main.getBoundingClientRect();
+    const dateRect = date?.getBoundingClientRect();
+    const labelRect = label?.getBoundingClientRect();
+    return {
+      mainWidth: mainRect.width,
+      dateWidth: dateRect?.width ?? 0,
+      labelRight: labelRect?.right ?? Number.POSITIVE_INFINITY,
+      mainRight: mainRect.right,
+    };
+  });
+
+  expect(geometry.dateWidth).toBeGreaterThanOrEqual(geometry.mainWidth - 40);
+  expect(geometry.labelRight).toBeLessThanOrEqual(geometry.mainRight + 1);
+  await expectNoHorizontalOverflow(page);
+});
+
 test("find matches list and map controls remain keyboard accessible", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
@@ -72,21 +110,26 @@ test("find matches list and map controls remain keyboard accessible", async ({ p
   await expectWcagAa(page);
 });
 
-test("desktop discovery keeps the match list and map together", async ({ page }) => {
+test("desktop map list stays inside a bounded scroll region", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await waitForApp(page);
+  await page.locator(".view-switch button").last().click();
 
-  await expect(page.locator(".combined-discovery-grid .match-list")).toBeVisible();
-  await expect(page.locator("#discover-map-panel")).toBeVisible();
-  await expect(page.locator(".view-switch")).toHaveCount(0);
+  const dimensions = await page.locator(".explore-map-layout").evaluate((layout) => {
+    const list = layout.querySelector<HTMLElement>(".match-map-list");
+    const map = layout.querySelector<HTMLElement>(".map-large");
+    return {
+      layoutHeight: layout.getBoundingClientRect().height,
+      listHeight: list?.getBoundingClientRect().height ?? 0,
+      mapHeight: map?.getBoundingClientRect().height ?? 0,
+      listOverflowY: list ? getComputedStyle(list).overflowY : "",
+    };
+  });
 
-  const card = page.locator(".match-list .match-card").first();
-  const currentUrl = page.url();
-  await card.locator(".card-main").click();
-  await expect(card).toHaveClass(/selected/);
-  expect(page.url()).toBe(currentUrl);
-  await expect(page.locator("#discover-map-panel")).toBeVisible();
+  expect(dimensions.layoutHeight).toBeLessThanOrEqual(721);
+  expect(dimensions.listHeight).toBeCloseTo(dimensions.mapHeight, 0);
+  expect(dimensions.listOverflowY).toBe("auto");
   await expectNoHorizontalOverflow(page);
 });
 
@@ -135,8 +178,7 @@ test("mobile discovery keeps secondary content behind intentional controls", asy
 
   await expect(page.locator(".hero-visual")).toBeHidden();
   await expect(page.locator(".how-it-works")).toBeHidden();
-  const mapPanel = page.locator("#discover-map-panel");
-  await expect(mapPanel).toBeHidden();
+  await expect(page.locator(".discovery-grid > .map-panel")).toBeHidden();
 
   const filters = page.locator(".mobile-filter-toggle");
   await expect(filters).toHaveAttribute("aria-expanded", "false");
@@ -144,17 +186,8 @@ test("mobile discovery keeps secondary content behind intentional controls", asy
   await expect(filters).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#mobile-match-filters")).toBeVisible();
 
-  const firstCard = page.locator(".match-list .match-card").first();
-  await firstCard.locator(".card-main").click();
-  await expect(firstCard).toHaveClass(/selected/);
-  await expect(mapPanel).toBeHidden();
-
-  const mapToggle = page.locator(".mobile-map-toggle");
-  await expect(mapToggle).toHaveAttribute("aria-expanded", "false");
-  await mapToggle.click();
-  await expect(mapToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(mapPanel).toBeVisible();
-  await expect(page.locator(".match-list")).toBeVisible();
+  await page.getByRole("button", { name: /^⌖ map$/i }).click();
+  await expect(page.locator(".explore-map-layout > .match-map-list")).toBeHidden();
   await expectNoHorizontalOverflow(page);
 });
 
