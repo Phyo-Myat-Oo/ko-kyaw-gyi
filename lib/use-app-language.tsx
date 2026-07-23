@@ -32,6 +32,13 @@ export function AppLanguageProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
+  useEffect(() => {
+    document.documentElement.lang = language === "MM" ? "my" : "en";
+    document.documentElement.dir = "ltr";
+    const skipLink = document.querySelector<HTMLElement>("[data-skip-link]");
+    if (skipLink) skipLink.textContent = language === "MM" ? "ပင်မအကြောင်းအရာသို့ ကျော်သွားရန်" : "Skip to main content";
+  }, [language]);
+
   const setLanguage = useCallback((nextLanguage: AppLanguage) => {
     setLanguageState(nextLanguage);
     try {

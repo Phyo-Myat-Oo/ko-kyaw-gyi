@@ -229,6 +229,6 @@ Complete the **Admin Dashboard** data-management slice:
 
 Next, run an **MVP-wide hardening and release-readiness pass**:
 
-- `[ ]` Exercise every core workflow end to end in English and Myanmar
-- `[ ]` Verify responsive layouts and accessibility on desktop and mobile
-- `[ ]` Resolve remaining lint warnings and document production operations
+- `[~]` Exercise every core workflow end to end in English and Myanmar (public flows automated; protected role-based matrix documented for credentialed release testing)
+- `[x]` Verify responsive layouts and WCAG 2.1 AA accessibility on desktop, tablet, and 320px mobile
+- `[x]` Resolve remaining lint warnings and document production operations

@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- Supabase user uploads and draggable local crop previews intentionally use native image elements. */
+
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
@@ -2299,6 +2301,9 @@ export default function Home() {
       window.removeEventListener("ko-kyaw-gyi-matches-changed", handleMatchesChanged);
       authListener.subscription.unsubscribe();
     };
+    // This bootstraps auth and remote subscriptions once per client/language instance;
+    // adding loader identities here would recreate the subscription on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language, supabase]);
 
   useEffect(() => {
@@ -2307,7 +2312,75 @@ export default function Home() {
       return;
     }
     loadMatchRoomState(selectedMatch.id);
+    // The room reloads only when its identity or viewer changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMatch?.id, user?.id]);
+
+  useEffect(() => {
+    const openDialog = Array.from(document.querySelectorAll<HTMLElement>('.modal-backdrop [role="dialog"]')).at(-1);
+    if (!openDialog) return;
+    const dialog = openDialog;
+
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialog.tabIndex = -1;
+
+    const getFocusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )).filter((element) => element.getAttribute("aria-hidden") !== "true" && element.offsetParent !== null);
+
+    const focusFrame = window.requestAnimationFrame(() => {
+      (dialog.querySelector<HTMLElement>(".modal-close:not([disabled])") ?? getFocusable()[0] ?? dialog).focus();
+    });
+
+    function handleDialogKeydown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        const closeButton = dialog.querySelector<HTMLButtonElement>(".modal-close:not([disabled])");
+        if (closeButton) {
+          event.preventDefault();
+          closeButton.click();
+        }
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = getFocusable();
+      if (!focusable.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleDialogKeydown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("keydown", handleDialogKeydown);
+      document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus();
+    };
+  }, [
+    adminEntityActionTarget,
+    adminLocationEditorOpen,
+    adminUserActionTarget,
+    adminVenueEditorOpen,
+    authOpen,
+    createOpen,
+    joinMatch,
+    profileOpen,
+    selectedMatch,
+    teamChallengeModalOpen,
+    teamModalOpen,
+  ]);
 
   useEffect(() => {
     void loadTeamMatchHistory(selectedTeamId);
@@ -2926,10 +2999,14 @@ export default function Home() {
 
   useEffect(() => {
     loadTeamMembers(selectedTeamId);
+    // Loader identity is intentionally excluded to avoid a render-triggered fetch loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTeamId, user]);
 
   useEffect(() => {
     loadTeamRequests(selectedTeamId, canManageSelectedTeam);
+    // Loader identity is intentionally excluded to avoid a render-triggered fetch loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedTeamId, canManageSelectedTeam, user]);
 
   useEffect(() => {
@@ -2953,6 +3030,8 @@ export default function Home() {
 
   useEffect(() => {
     if (sharedTeamCode) loadSharedTeam(sharedTeamCode);
+    // Loader identity is intentionally excluded; the shared code is the refresh key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sharedTeamCode]);
 
   useEffect(() => () => {
@@ -3726,7 +3805,7 @@ export default function Home() {
   }
 
   return (
-    <main className="app-shell" lang={language === "MM" ? "my" : "en"}>
+    <main id="main-content" className="app-shell" lang={language === "MM" ? "my" : "en"}>
       <header className="topbar">
         <button className="brand" onClick={() => navigate("explore")} aria-label={language === "MM" ? "ကိုကျော်ကြီး ပင်မစာမျက်နှာ" : "Ko Kyaw Gyi home"}>
           <span className="brand-mark">KG</span>
@@ -4011,7 +4090,7 @@ export default function Home() {
         <section className="standalone-view dashboard-view">
           <div className="view-intro"><span>{t("YOUR SCHEDULE")}</span><h1>{t("MY MATCHES")}</h1><p>{t("Requests, confirmed games and match-day details in one place.")}</p></div>
           <div className="status-row"><div><span>{t("REQUESTED")}</span><b>{joined.length}</b></div><div><span>{copy("UPCOMING", "လာမည့်ပွဲ")}</span><b>{myMatches.length}</b></div><div><span>{copy("HISTORY", "ပွဲမှတ်တမ်း")}</span><b>{myMatchHistory.length}</b></div><div><span>{copy("MVP AWARDS", "အကောင်းဆုံးဆု")}</span><b>{myMatchHistory.filter((match) => match.isMvp).length}</b></div></div>
-          <div className="dashboard-tabs" role="tablist"><button className={myMatchView === "upcoming" ? "active" : ""} onClick={() => setMyMatchView("upcoming")} role="tab">{copy("UPCOMING", "လာမည့်ပွဲ")}</button><button className={myMatchView === "history" ? "active" : ""} onClick={() => setMyMatchView("history")} role="tab">{copy("HISTORY", "ပွဲမှတ်တမ်း")}</button></div>
+          <div className="dashboard-tabs" role="tablist" aria-label={copy("Match views", "ပွဲကြည့်ရှုမှုများ")}><button className={myMatchView === "upcoming" ? "active" : ""} onClick={() => setMyMatchView("upcoming")} role="tab" aria-selected={myMatchView === "upcoming"}>{copy("UPCOMING", "လာမည့်ပွဲ")}</button><button className={myMatchView === "history" ? "active" : ""} onClick={() => setMyMatchView("history")} role="tab" aria-selected={myMatchView === "history"}>{copy("HISTORY", "ပွဲမှတ်တမ်း")}</button></div>
           {myMatchView === "upcoming" && (myMatches.length === 0 ? <div className="team-empty-state"><b>{copy("No confirmed team matches yet", "အတည်ပြုထားသော အသင်းပွဲ မရှိသေးပါ")}</b><p>{copy("Accepted challenges and matches hosted by your teams will appear here.", "လက်ခံထားသော စိန်ခေါ်ပွဲနှင့် သင့်အသင်းစီစဉ်သောပွဲများကို ဤနေရာတွင် မြင်ရမည်။")}</p><button className="primary-cta compact" onClick={() => navigate("teams")}>{copy("FIND A TEAM TO CHALLENGE", "စိန်ခေါ်ရန် အသင်းရှာမည်")}</button></div> : (
             <div className="my-match-grid">{myMatches.map((match) => <article className="my-match-card" key={match.id}>
               <div><span>{match.visibility === "teams" ? copy("DIRECT CHALLENGE · TEAMS ONLY", "တိုက်ရိုက်စိန်ခေါ်ပွဲ · အသင်းများသာ") : copy("YOUR TEAM MATCH", "သင့်အသင်းပွဲ")}</span><h2>{match.title}</h2><p>{match.date} · {match.time} · {match.venue}</p></div>

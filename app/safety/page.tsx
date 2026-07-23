@@ -153,7 +153,7 @@ export default function SafetyPage() {
   }
 
   return (
-    <main className="safety-page" lang={language === "MM" ? "my" : "en"}>
+    <main id="main-content" className="safety-page" lang={language === "MM" ? "my" : "en"}>
       <header className="topbar safety-topbar">
         <Link className="brand" href="/" aria-label={copy("Ko Kyaw Gyi home", "ကိုကျော်ကြီး ပင်မစာမျက်နှာ")}>
           <span className="brand-mark">KG</span>

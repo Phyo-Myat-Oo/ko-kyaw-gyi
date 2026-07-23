@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- Participant photos are remote Supabase uploads rendered in fixed-size avatar frames. */
+
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
@@ -704,16 +706,16 @@ export default function MatchRoomPage() {
   const captainRequests = room?.requests.filter((request) => request.status === "pending" || request.status === "waitlisted") ?? [];
   const countdown = match && now !== null ? countdownTo(match.startsAt, now) : null;
 
-  if (matchCancelled) return <main className="room-page"><div className="room-empty room-cancelled-state"><b>{copy("MATCH CANCELLED", "ပွဲပယ်ဖျက်ပြီးပါပြီ")}</b><p>{copy("Confirmed participants and pending requests have been notified.", "အတည်ပြုထားသော ပါဝင်သူများနှင့် စောင့်ဆိုင်းနေသော တောင်းဆိုချက်များကို အသိပေးပြီးပါပြီ။")}</p><Link href="/">{copy("BACK TO MATCHES", "ပွဲများသို့ ပြန်မည်")}</Link></div></main>;
-  if (loading) return <main className="room-page"><div className="room-loading">{copy("Loading match room…", "ပွဲခန်းဖွင့်နေသည်…")}</div></main>;
-  if (!match || !room) return <main className="room-page"><div className="room-empty"><b>{copy("MATCH ROOM UNAVAILABLE", "ပွဲခန်း မဖွင့်နိုင်ပါ")}</b><p>{error || copy("This match may be closed or no longer available.", "ဤပွဲသည် ပိတ်သွားနိုင်သည် သို့မဟုတ် မရရှိနိုင်တော့ပါ။")}</p><Link href="/">{copy("BACK TO MATCHES", "ပွဲများသို့ ပြန်သွားမည်")}</Link></div></main>;
+  if (matchCancelled) return <main id="main-content" className="room-page"><div className="room-empty room-cancelled-state"><b>{copy("MATCH CANCELLED", "ပွဲပယ်ဖျက်ပြီးပါပြီ")}</b><p>{copy("Confirmed participants and pending requests have been notified.", "အတည်ပြုထားသော ပါဝင်သူများနှင့် စောင့်ဆိုင်းနေသော တောင်းဆိုချက်များကို အသိပေးပြီးပါပြီ။")}</p><Link href="/">{copy("BACK TO MATCHES", "ပွဲများသို့ ပြန်မည်")}</Link></div></main>;
+  if (loading) return <main id="main-content" className="room-page"><div className="room-loading">{copy("Loading match room…", "ပွဲခန်းဖွင့်နေသည်…")}</div></main>;
+  if (!match || !room) return <main id="main-content" className="room-page"><div className="room-empty"><b>{copy("MATCH ROOM UNAVAILABLE", "ပွဲခန်း မဖွင့်နိုင်ပါ")}</b><p>{error || copy("This match may be closed or no longer available.", "ဤပွဲသည် ပိတ်သွားနိုင်သည် သို့မဟုတ် မရရှိနိုင်တော့ပါ။")}</p><Link href="/">{copy("BACK TO MATCHES", "ပွဲများသို့ ပြန်သွားမည်")}</Link></div></main>;
 
   const directionsHref = match.latitude !== null && match.longitude !== null
     ? `https://www.google.com/maps/dir/?api=1&destination=${match.latitude},${match.longitude}`
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${match.venue}, ${match.area}, Myanmar`)}`;
 
   return (
-    <main className="room-page" lang={language === "MM" ? "my" : "en"}>
+    <main id="main-content" className="room-page" lang={language === "MM" ? "my" : "en"}>
       <header className="room-page-header">
         <Link href="/" className="room-back">← {copy("ALL MATCHES", "ပွဲအားလုံး")}</Link>
         <button className="language" onClick={() => setLanguage(language === "EN" ? "MM" : "EN")} aria-label={language === "MM" ? "ဘာသာစကားပြောင်းရန်" : "Change language"}>{language === "EN" ? "မြန်မာ" : "EN"}</button>
