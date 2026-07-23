@@ -177,6 +177,44 @@ test("dialogs trap keyboard focus, close with Escape, and restore focus", async 
   await expect(trigger).toBeFocused();
 });
 
+test("mobile form dialogs scroll to their final actions and toggles stay rectangular", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  await waitForApp(page);
+
+  await page.locator(".app-shell").evaluate((shell) => {
+    const backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop";
+    backdrop.dataset.mobileFormFixture = "true";
+    backdrop.innerHTML = `
+      <section class="team-modal" data-testid="mobile-form-shell">
+        <div style="height: 1400px"></div>
+        <button type="button">Final action</button>
+      </section>
+      <button class="mobile-section-toggle" data-testid="mobile-form-toggle" style="display:flex;width:92px;height:48px">
+        View <b>+</b>
+      </button>
+    `;
+    shell.append(backdrop);
+  });
+
+  const dialog = page.getByTestId("mobile-form-shell");
+  const overflow = await dialog.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    overflowY: getComputedStyle(element).overflowY,
+  }));
+  expect(overflow.overflowY).toBe("auto");
+  expect(overflow.scrollHeight).toBeGreaterThan(overflow.clientHeight);
+  await dialog.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  expect(await dialog.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(dialog.getByRole("button", { name: "Final action" })).toBeInViewport();
+
+  const toggle = page.getByTestId("mobile-form-toggle");
+  const toggleRadius = await toggle.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderRadius));
+  expect(toggleRadius).toBeLessThan(20);
+});
+
 test("public match room passes WCAG AA at desktop and mobile", async ({ page }) => {
   for (const size of [{ width: 1280, height: 900 }, { width: 320, height: 800 }]) {
     await page.setViewportSize(size);

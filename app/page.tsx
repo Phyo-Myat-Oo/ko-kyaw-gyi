@@ -5055,10 +5055,12 @@ export default function Home() {
               </label>
               <p className="match-form-note wide" data-mobile-step="3">{copy("At least one player or team slot must be open. You can manage confirmations from the match room next.", "ကစားသမား သို့မဟုတ် အသင်းနေရာ အနည်းဆုံးတစ်နေရာ ဖွင့်ထားရမည်။ နောက်တစ်ဆင့်တွင် ပွဲခန်းမှ အတည်ပြုမှုများကို စီမံနိုင်မည်။")}</p>
               {matchError && <div className="auth-error wide" role="alert">{matchError}</div>}
-              <button type="submit" data-mobile-step="3" disabled={matchBusy}>{matchBusy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>
+              <button type="submit" className="desktop-match-submit" data-mobile-step="3" disabled={matchBusy}>{matchBusy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>
               <div className="mobile-form-navigation">
                 {mobileCreateStep > 1 && <button type="button" onClick={() => { setMatchError(""); setMobileCreateStep((mobileCreateStep - 1) as 1 | 2); }}>{copy("← BACK", "← နောက်သို့")}</button>}
-                {mobileCreateStep < 3 && <button type="button" className="primary" onClick={advanceMobileCreateStep}>{copy("CONTINUE", "ဆက်မည်")} →</button>}
+                {mobileCreateStep < 3
+                  ? <button type="button" className="primary" onClick={advanceMobileCreateStep}>{copy("CONTINUE", "ဆက်မည်")} →</button>
+                  : <button type="submit" className="primary" disabled={matchBusy}>{matchBusy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>}
               </div>
             </form>
           </section>
