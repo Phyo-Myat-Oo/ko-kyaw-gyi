@@ -40,7 +40,12 @@ export function useFormControlNames() {
   useEffect(() => {
     nameUnnamedControls();
     const observer = new MutationObserver(nameUnnamedControls);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["id", "name"],
+      childList: true,
+      subtree: true,
+    });
     return () => observer.disconnect();
   }, []);
 }
