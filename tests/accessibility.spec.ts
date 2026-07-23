@@ -61,6 +61,44 @@ test("Myanmar mode updates document language and reflows at 320px", async ({ pag
   await expectWcagAa(page);
 });
 
+test("Myanmar match dates use a full-width mobile row", async ({ page }) => {
+  await page.setViewportSize({ width: 576, height: 900 });
+  await page.goto("/");
+  await waitForApp(page);
+
+  await page.locator(".match-list").evaluate((list) => {
+    list.replaceChildren();
+    const card = document.createElement("article");
+    card.className = "match-card";
+    card.innerHTML = `
+      <button class="card-main" type="button">
+        <div class="date-block"><b>ဗုဒ္ဓဟူးနေ့ ၂၃ ဇူလိုင်</b><span>ည ၇:၀၀</span></div>
+        <div class="match-info"><h3>သုဝဏ္ဏ ညပိုင်းပွဲ</h3><p>သုဝဏ္ဏဖူဆယ်ကွင်း · 5v5</p></div>
+      </button>
+    `;
+    list.append(card);
+    document.querySelector(".app-shell")?.setAttribute("lang", "my");
+  });
+
+  const geometry = await page.locator(".match-list .card-main").evaluate((main) => {
+    const date = main.querySelector<HTMLElement>(".date-block");
+    const label = date?.querySelector<HTMLElement>("b");
+    const mainRect = main.getBoundingClientRect();
+    const dateRect = date?.getBoundingClientRect();
+    const labelRect = label?.getBoundingClientRect();
+    return {
+      mainWidth: mainRect.width,
+      dateWidth: dateRect?.width ?? 0,
+      labelRight: labelRect?.right ?? Number.POSITIVE_INFINITY,
+      mainRight: mainRect.right,
+    };
+  });
+
+  expect(geometry.dateWidth).toBeGreaterThanOrEqual(geometry.mainWidth - 40);
+  expect(geometry.labelRight).toBeLessThanOrEqual(geometry.mainRight + 1);
+  await expectNoHorizontalOverflow(page);
+});
+
 test("find matches list and map controls remain keyboard accessible", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
