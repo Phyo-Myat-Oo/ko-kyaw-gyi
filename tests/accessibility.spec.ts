@@ -407,4 +407,13 @@ test("every route receives the production security headers", async ({ page }) =>
   expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   expect(headers["permissions-policy"]).toContain("camera=()");
   expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
+  expect(headers["x-powered-by"]).toBeUndefined();
+
+  const contentSecurityPolicy = headers["content-security-policy"] ?? "";
+  expect(contentSecurityPolicy).toContain("default-src 'self'");
+  expect(contentSecurityPolicy).toContain("object-src 'none'");
+  expect(contentSecurityPolicy).toContain("frame-ancestors 'none'");
+  expect(contentSecurityPolicy).toContain("https://*.supabase.co");
+  expect(contentSecurityPolicy).toContain("https://basemaps.cartocdn.com");
+  expect(contentSecurityPolicy).not.toContain("'unsafe-eval'");
 });
