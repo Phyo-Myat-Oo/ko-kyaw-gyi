@@ -57,12 +57,13 @@ test("Myanmar mode updates document language and reflows at 320px", async ({ pag
   const languageButton = page.getByRole("button", { name: "Change language" }).first();
   await languageButton.click();
   await expect(page.locator("html")).toHaveAttribute("lang", "my");
+  await expect(page.locator(".match-list .date-block b").first()).toContainText(/[\u1000-\u109f]/, { timeout: 15_000 });
   await expectNoHorizontalOverflow(page);
   await expectWcagAa(page);
 });
 
 test("Myanmar match dates use a wider mobile column without overflowing", async ({ page }) => {
-  await page.setViewportSize({ width: 576, height: 900 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await waitForApp(page);
 
@@ -89,15 +90,49 @@ test("Myanmar match dates use a wider mobile column without overflowing", async 
     return {
       mainWidth: mainRect.width,
       dateWidth: dateRect?.width ?? 0,
+      dateRight: dateRect?.right ?? 0,
       labelRight: labelRect?.right ?? Number.POSITIVE_INFINITY,
+      labelScrollWidth: label?.scrollWidth ?? Number.POSITIVE_INFINITY,
+      labelClientWidth: label?.clientWidth ?? 0,
       mainRight: mainRect.right,
     };
   });
 
-  expect(geometry.dateWidth).toBeGreaterThanOrEqual(120);
+  expect(geometry.dateWidth).toBeGreaterThanOrEqual(88);
   expect(geometry.dateWidth).toBeLessThan(geometry.mainWidth / 2);
+  expect(geometry.labelRight).toBeLessThanOrEqual(geometry.dateRight + 1);
+  expect(geometry.labelScrollWidth).toBeLessThanOrEqual(geometry.labelClientWidth + 1);
   expect(geometry.labelRight).toBeLessThanOrEqual(geometry.mainRight + 1);
   await expectNoHorizontalOverflow(page);
+});
+
+test("bilingual universal search groups suggestions and supports keyboard selection", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await waitForApp(page);
+  await expect(page.locator(".match-list .match-card").first()).toBeVisible({ timeout: 15_000 });
+
+  const search = page.getByRole("combobox", { name: /search/i });
+  await expect(search).toHaveAttribute("placeholder", "Search matches, teams, townships or venues.");
+  await search.fill("San Chaung");
+  await expect(page.getByRole("listbox", { name: "Search suggestions" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "TOWNSHIPS" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Sanchaung/i }).first()).toBeVisible();
+
+  await search.press("ArrowDown");
+  const selected = page.locator('[role="option"][aria-selected="true"]');
+  await expect(selected).toHaveCount(1);
+  await search.press("Enter");
+  await expect(page.getByRole("listbox", { name: "Search suggestions" })).toHaveCount(0);
+  await expect(page.locator(".match-list .match-card").first()).toBeVisible();
+
+  await search.fill("စမ်းချောင်း");
+  await expect(page.getByRole("listbox", { name: "Search suggestions" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /စမ်းချောင်း/ }).first()).toBeVisible();
+
+  await search.fill("Sanchung");
+  await expect(page.getByRole("option", { name: /Sanchaung/i }).first()).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Match date" })).toBeVisible();
 });
 
 test("desktop match-card clicks keep the list view open", async ({ page }) => {
