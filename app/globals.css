@@ -13,6 +13,11 @@
   --muted: #a9ae9f;
   --line: rgba(243, 245, 236, 0.14);
   --font-app: "DM Sans Variable", "Padauk", sans-serif;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-panel: 22px;
+  --shadow-card: 0 16px 42px rgba(0, 0, 0, .18);
+  --shadow-lifted: 0 22px 58px rgba(0, 0, 0, .28);
 }
 
 * { box-sizing: border-box; font-family: var(--font-app) !important; }
@@ -453,6 +458,224 @@ a { color: inherit; text-decoration: none; }
   .safety-page[lang="my"] .safety-hero h1 {
     font-size: 34px;
     line-height: 1.48;
+  }
+}
+
+/* A friendlier shape system for cards, forms, and actions. */
+:is(.app-shell, .room-page, .safety-page) button:not(.brand):not(.avatar) {
+  border-radius: var(--radius-control);
+  transition:
+    transform .18s ease,
+    border-color .18s ease,
+    background-color .18s ease,
+    box-shadow .18s ease;
+}
+
+:is(.app-shell, .room-page, .safety-page) button:not(:disabled):not(.brand):not(.avatar):hover {
+  transform: translateY(-1px);
+}
+
+:is(.app-shell, .room-page, .safety-page) :is(button, a, input, select, textarea):focus-visible {
+  outline: 3px solid rgba(201, 255, 50, .72);
+  outline-offset: 3px;
+}
+
+:is(.app-shell, .room-page, .safety-page) :is(input, select, textarea) {
+  border-radius: var(--radius-control) !important;
+  transition:
+    border-color .18s ease,
+    background-color .18s ease,
+    box-shadow .18s ease;
+}
+
+:is(.app-shell, .room-page, .safety-page) :is(input, select, textarea):focus {
+  border-color: rgba(201, 255, 50, .68) !important;
+  box-shadow: 0 0 0 4px rgba(201, 255, 50, .09);
+}
+
+.avatar {
+  border-radius: 50%;
+}
+
+.primary-cta,
+.secondary-cta {
+  border-radius: 13px;
+  clip-path: none;
+}
+
+.primary-cta:hover,
+.secondary-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .24);
+}
+
+.hero-visual {
+  border-radius: var(--radius-panel);
+  transform: none;
+  box-shadow: var(--shadow-lifted);
+}
+
+.live-label {
+  border-radius: 999px;
+}
+
+.scoreboard,
+.venue-ticket {
+  border-radius: var(--radius-card);
+}
+
+.venue-ticket {
+  transform: none;
+  box-shadow: var(--shadow-card);
+}
+
+.quick-search {
+  overflow: hidden;
+  border: 1px solid rgba(243, 245, 236, .18);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lifted);
+}
+
+.quick-search>.quick-search-submit {
+  border-radius: 12px;
+}
+
+.view-switch,
+.dashboard-tabs,
+.challenge-hub-tabs,
+.post-match-outcome-toggle {
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+:is(
+  .match-card,
+  .my-match-card,
+  .real-team-card,
+  .team-card,
+  .team-search-card,
+  .team-member-card,
+  .team-challenge-card,
+  .venue-card,
+  .safety-card,
+  .admin-metric-card,
+  .admin-panel,
+  .admin-user-card,
+  .admin-entity-card,
+  .participation-card,
+  .notes-card,
+  .map-floating-card
+) {
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.match-card {
+  transition:
+    transform .2s ease,
+    border-color .2s ease,
+    box-shadow .2s ease;
+}
+
+.match-card:hover {
+  transform: translateY(-2px);
+  border-color: #4c5543;
+  box-shadow: var(--shadow-lifted);
+}
+
+:is(
+  .map-panel,
+  .room-page-section,
+  .room-side-card,
+  .room-logistics-panel,
+  .post-match-panel,
+  .trust-panel,
+  .trust-match-panel,
+  .profile-panels,
+  .team-history-section,
+  .profile-history-section,
+  .team-roster-section,
+  .team-requests-section
+) {
+  overflow: hidden;
+  border-radius: var(--radius-card);
+}
+
+:is(
+  .auth-modal,
+  .create-modal,
+  .join-modal,
+  .profile-modal,
+  .team-modal,
+  .challenge-modal,
+  .admin-action-modal,
+  .notification-center
+) {
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-lifted);
+}
+
+:is(
+  .match-form,
+  .profile-form,
+  .team-form,
+  .challenge-form,
+  .logistics-form,
+  .announcement-form,
+  .team-finder-form,
+  .post-match-result-form,
+  .trust-report-form
+) {
+  border-radius: var(--radius-card);
+}
+
+.match-form-note,
+.trust-panel-note,
+.post-match-official,
+.post-match-round,
+.admin-error,
+.room-status-message {
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+}
+
+.match-tags span,
+.match-tags em,
+.trust-attendance-state,
+.history-result-mark,
+.team-form-mark {
+  border-radius: 999px;
+}
+
+.mobile-section-toggle,
+.mobile-list-more,
+.profile-form-section-toggle,
+.room-mobile-toggle {
+  border-radius: 50% !important;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: var(--radius-card) !important;
+}
+
+.leaflet-popup-tip {
+  border-radius: 3px;
+}
+
+@media (max-width: 800px) {
+  :root {
+    --radius-card: 14px;
+    --radius-panel: 18px;
+  }
+
+  .quick-search {
+    overflow: visible;
+    border-radius: var(--radius-card);
+  }
+
+  .quick-search>.quick-search-submit {
+    border-radius: var(--radius-control);
   }
 }
 
@@ -2169,13 +2392,116 @@ body {
     font-size: 12px;
   }
 
+  .view-intro h1 {
+    font-size: clamp(42px, 11vw, 58px);
+    line-height: 1.04;
+  }
+
+  .section-heading h2,
+  .next-match h2 {
+    font-size: clamp(34px, 9vw, 44px);
+    line-height: 1.08;
+  }
+
+  .create-modal h2,
+  .match-room h2,
+  .auth-modal h2,
+  .profile-modal h2 {
+    font-size: clamp(30px, 8vw, 40px);
+    line-height: 1.12;
+  }
+
+  .profile-hero>div:nth-child(2) {
+    min-width: 0;
+  }
+
+  .profile-hero h1 {
+    max-width: 100%;
+    font-size: clamp(28px, 7.5vw, 40px);
+    line-height: 1.12;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-hero span {
+    font-size: clamp(9px, 2.35vw, 11px);
+    line-height: 1.45;
+  }
+
+  .profile-hero-actions button,
+  .mobile-section-toggle {
+    font-size: clamp(10px, 2.6vw, 12px);
+  }
+
   .match-info h3 {
-    font-size: 23px;
+    font-size: clamp(21px, 5.8vw, 26px);
   }
 
   .hero-copy>p,
   .view-intro>p,
   .admin-hero p {
     font-size: 15px;
+  }
+
+  .profile-mobile-section-heading>div {
+    min-width: 0;
+  }
+
+  .profile-mobile-section-heading h2,
+  .profile-history-section>.team-section-heading h2 {
+    font-size: clamp(24px, 6.5vw, 32px);
+    line-height: 1.2;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-nav button small {
+    font-size: clamp(8px, 2.2vw, 10px);
+    line-height: 1.25;
+  }
+}
+
+@media (max-width: 640px) {
+  .profile-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-stats>div {
+    min-height: 94px;
+    padding: 15px 12px;
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  .profile-stats>div:nth-child(odd) {
+    border-right: 1px solid #30362b;
+  }
+
+  .profile-stats>div:nth-child(-n+2) {
+    border-bottom: 1px solid #30362b;
+  }
+
+  .profile-stats b {
+    font-size: clamp(18px, 5.3vw, 24px);
+    line-height: 1.22;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-stats span {
+    font-size: clamp(8px, 2.25vw, 10px);
+    line-height: 1.45;
+    letter-spacing: .055em;
+    overflow-wrap: normal;
+  }
+
+  .app-shell[lang="my"] .profile-stats b {
+    font-size: clamp(18px, 5vw, 23px);
+    line-height: 1.55;
+  }
+
+  .app-shell[lang="my"] .profile-stats span {
+    font-size: clamp(10px, 2.6vw, 12px);
+    line-height: 1.65;
+    letter-spacing: 0;
   }
 }
