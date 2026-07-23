@@ -8,6 +8,7 @@ import { createBrowserClient } from "@supabase/ssr";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useAppLanguage } from "@/lib/use-app-language";
+import { useFormControlNames } from "@/lib/use-form-control-names";
 
 const InteractiveMatchMap = dynamic(() => import("@/components/interactive-match-map"), { ssr: false });
 
@@ -1005,6 +1006,7 @@ function isDatabaseUuid(value: string) {
 }
 
 export default function Home() {
+  useFormControlNames();
   const router = useRouter();
   const supabase = useMemo(
     () => createBrowserClient(
@@ -2121,7 +2123,12 @@ export default function Home() {
   }
 
   async function loadAdminOverview(currentUser: User | null, showLoading = false) {
-    if (!currentUser) {
+    const appMetadata = currentUser?.app_metadata;
+    const hasAdminClaim = appMetadata?.is_admin === true
+      || appMetadata?.is_admin === "true"
+      || appMetadata?.role === "admin";
+
+    if (!currentUser || !hasAdminClaim) {
       setAdminOverview(null);
       setAdminOverviewLoading(false);
       setAdminOverviewError("");
@@ -5059,8 +5066,8 @@ export default function Home() {
               <div className="mobile-form-navigation">
                 {mobileCreateStep > 1 && <button type="button" onClick={() => { setMatchError(""); setMobileCreateStep((mobileCreateStep - 1) as 1 | 2); }}>{copy("← BACK", "← နောက်သို့")}</button>}
                 {mobileCreateStep < 3
-                  ? <button type="button" className="primary" onClick={advanceMobileCreateStep}>{copy("CONTINUE", "ဆက်မည်")} →</button>
-                  : <button type="submit" className="primary" disabled={matchBusy}>{matchBusy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>}
+                  ? <button key="continue" type="button" className="primary" onClick={(event) => { event.preventDefault(); advanceMobileCreateStep(); }}>{copy("CONTINUE", "ဆက်မည်")} →</button>
+                  : <button key="publish" type="submit" className="primary" disabled={matchBusy}>{matchBusy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>}
               </div>
             </form>
           </section>

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
 import { useAppLanguage } from "@/lib/use-app-language";
+import { useFormControlNames } from "@/lib/use-form-control-names";
 
 type SafetyCenter = {
   verification: {
@@ -50,6 +51,7 @@ function labelize(value: string) {
 }
 
 export default function SafetyPage() {
+  useFormControlNames();
   const supabase = useMemo(() => createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,

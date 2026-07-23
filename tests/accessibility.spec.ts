@@ -26,6 +26,14 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(overflow.document).toBeLessThanOrEqual(overflow.viewport + 1);
 }
 
+async function expectNoUnnamedFormControls(page: Page) {
+  await expect(page.locator([
+    "input:not([id]):not([name])",
+    "select:not([id]):not([name])",
+    "textarea:not([id]):not([name])",
+  ].join(","))).toHaveCount(0);
+}
+
 for (const viewport of [
   { name: "desktop", width: 1440, height: 1000 },
   { name: "tablet", width: 768, height: 1024 },
@@ -37,6 +45,7 @@ for (const viewport of [
     await waitForApp(page);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expectNoHorizontalOverflow(page);
+    await expectNoUnnamedFormControls(page);
     await expectWcagAa(page);
   });
 }
@@ -152,6 +161,14 @@ test("mobile Match Room prioritizes participation and collapses roster details",
   const participationTop = await page.locator(".participation-card").evaluate((element) => element.getBoundingClientRect().top);
   const detailsTop = await page.locator(".room-detail-grid").evaluate((element) => element.getBoundingClientRect().top);
   expect(participationTop).toBeLessThan(detailsTop);
+  const roomWidths = await page.locator(".room-page-grid").evaluate((grid) => {
+    const main = grid.querySelector<HTMLElement>(".room-page-main");
+    return {
+      grid: grid.getBoundingClientRect().width,
+      main: main?.getBoundingClientRect().width ?? 0,
+    };
+  });
+  expect(roomWidths.main).toBeGreaterThanOrEqual(roomWidths.grid - 1);
 
   const roster = page.locator(".room-page-roster");
   await expect(roster).toBeHidden();
@@ -171,6 +188,7 @@ test("dialogs trap keyboard focus, close with Escape, and restore focus", async 
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: /welcome back/i });
   await expect(dialog).toBeVisible();
+  await expectNoUnnamedFormControls(page);
   await expect(dialog.getByRole("button", { name: /close account form/i })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
