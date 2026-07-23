@@ -31,10 +31,17 @@ function createClusterIcon(cluster: L.MarkerCluster) {
   });
 }
 
+function canPositionMap(map: L.Map) {
+  const container = map.getContainer();
+  return container.isConnected && container.clientWidth > 0 && container.clientHeight > 0;
+}
+
 function FitMatchBounds({ bounds, count }: { bounds: [number, number][]; count: number }) {
   const map = useMap();
 
   useEffect(() => {
+    if (!count || !canPositionMap(map)) return;
+    map.invalidateSize({ animate: false });
     if (count === 1) {
       const point = bounds[0];
       map.setView(point, 13, { animate: false });
@@ -50,8 +57,10 @@ function FocusMatch({ match }: { match: InteractiveMatchMapItem | null }) {
   const map = useMap();
 
   useEffect(() => {
-    if (!match) return;
-    map.flyTo([match.latitude, match.longitude], Math.max(map.getZoom(), 13), { duration: 0.45 });
+    if (!match || !canPositionMap(map)) return;
+    const currentZoom = map.getZoom();
+    const targetZoom = Number.isFinite(currentZoom) ? Math.max(currentZoom, 13) : 13;
+    map.flyTo([match.latitude, match.longitude], targetZoom, { duration: 0.45 });
   }, [map, match]);
 
   return null;
@@ -65,7 +74,14 @@ export default function InteractiveMatchMap({ matches, focusedMatchId, onSelectM
   const focusedMatch = matches.find((match) => match.id === focusedMatchId) ?? null;
 
   return (
-    <MapContainer className={className} bounds={bounds} scrollWheelZoom zoomControl attributionControl>
+    <MapContainer
+      className={className}
+      center={bounds[0] ?? [16.8409, 96.1735]}
+      zoom={matches.length === 1 ? 13 : 11}
+      scrollWheelZoom
+      zoomControl
+      attributionControl
+    >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

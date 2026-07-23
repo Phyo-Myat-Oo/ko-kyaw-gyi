@@ -4,7 +4,6 @@ import { expect, test, type Page } from "@playwright/test";
 const publicMatchPath = "/matches/10000000-0000-4000-8000-000000000001";
 
 async function waitForApp(page: Page) {
-  await page.waitForLoadState("networkidle");
   await page.locator("main").first().waitFor({ state: "visible" });
 }
 
