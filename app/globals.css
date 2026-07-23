@@ -2143,13 +2143,25 @@ body {
 }
 
 :is(.app-shell, .room-page, .safety-page)[lang="my"] p {
-  font-size: max(14px, .88rem);
+  font-size: max(15.5px, .97rem);
   line-height: 1.85;
 }
 
 :is(.app-shell, .room-page, .safety-page)[lang="my"] small {
-  font-size: 12px !important;
+  font-size: 12.5px !important;
   line-height: 1.65;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"] :is(.hero-copy>p, .view-intro>p, .admin-hero p) {
+  font-size: 16.5px;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"] .desktop-nav :is(button, a) {
+  font-size: 14px;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"] :is(.eyebrow, .section-kicker, .view-intro>span) {
+  font-size: 13px;
 }
 
 @media (max-width: 800px) {
