@@ -72,6 +72,29 @@ test("find matches list and map controls remain keyboard accessible", async ({ p
   await expectWcagAa(page);
 });
 
+test("desktop map list stays inside a bounded scroll region", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await waitForApp(page);
+  await page.locator(".view-switch button").last().click();
+
+  const dimensions = await page.locator(".explore-map-layout").evaluate((layout) => {
+    const list = layout.querySelector<HTMLElement>(".match-map-list");
+    const map = layout.querySelector<HTMLElement>(".map-large");
+    return {
+      layoutHeight: layout.getBoundingClientRect().height,
+      listHeight: list?.getBoundingClientRect().height ?? 0,
+      mapHeight: map?.getBoundingClientRect().height ?? 0,
+      listOverflowY: list ? getComputedStyle(list).overflowY : "",
+    };
+  });
+
+  expect(dimensions.layoutHeight).toBeLessThanOrEqual(721);
+  expect(dimensions.listHeight).toBeCloseTo(dimensions.mapHeight, 0);
+  expect(dimensions.listOverflowY).toBe("auto");
+  await expectNoHorizontalOverflow(page);
+});
+
 test("mobile discovery keeps secondary content behind intentional controls", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
