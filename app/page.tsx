@@ -3844,8 +3844,10 @@ export default function Home() {
 
   function showMatchOnMap(match: Match) {
     focusMatchOnMap(match);
-    setDiscoverView("map");
-    window.requestAnimationFrame(() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (window.matchMedia("(max-width: 800px)").matches) {
+      setDiscoverView("map");
+      window.requestAnimationFrame(() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
   }
 
   function isMyTeamMatch(match: Match) {
