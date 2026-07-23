@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import "@fontsource-variable/manrope";
-import "@fontsource/noto-sans-myanmar/400.css";
-import "@fontsource/noto-sans-myanmar/600.css";
-import "@fontsource/noto-sans-myanmar/700.css";
-import "@fontsource/noto-sans-myanmar/800.css";
+import "@fontsource-variable/dm-sans";
+import "@fontsource/padauk/400.css";
+import "@fontsource/padauk/700.css";
 import "./globals.css";
 import { AppLanguageProvider } from "@/lib/use-app-language";
 

@@ -12,7 +12,7 @@
   --blue: #5c8cff;
   --muted: #a9ae9f;
   --line: rgba(243, 245, 236, 0.14);
-  --font-app: "Manrope Variable", "Noto Sans Myanmar", sans-serif;
+  --font-app: "DM Sans Variable", "Padauk", sans-serif;
 }
 
 * { box-sizing: border-box; font-family: var(--font-app) !important; }
@@ -389,7 +389,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Myanmar typography uses its native family and real font weights. */
 :is(.app-shell, .room-page, .safety-page)[lang="my"] {
-  --font-app: "Noto Sans Myanmar", sans-serif;
+  --font-app: "Padauk", sans-serif;
   font-synthesis: none;
   word-break: normal;
 }
@@ -1978,5 +1978,192 @@ a { color: inherit; text-decoration: none; }
 
   .room-detail-grid>div:nth-child(-n+2) {
     border-bottom: 1px solid #30362b;
+  }
+}
+
+/* Softer, more readable typography across both language modes. */
+body {
+  font-size: 16px;
+  line-height: 1.6;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+:is(.app-shell, .room-page, .safety-page) :is(h1, h2, h3, h4) {
+  font-weight: 800 !important;
+}
+
+:is(.app-shell, .room-page, .safety-page) :is(button, a, label, strong, b) {
+  font-weight: 750 !important;
+}
+
+:is(.app-shell, .room-page, .safety-page) p {
+  font-size: max(13px, .82rem);
+  line-height: 1.7;
+}
+
+:is(.app-shell, .room-page, .safety-page) small {
+  font-size: 11px !important;
+  line-height: 1.5;
+}
+
+:is(.app-shell, .room-page, .safety-page) :is(input, select, textarea) {
+  font-size: 15px !important;
+  line-height: 1.5;
+}
+
+.desktop-nav :is(button, a) {
+  font-size: 13px;
+  letter-spacing: .055em;
+}
+
+.brand b {
+  font-size: 16px;
+  letter-spacing: .055em;
+}
+
+.brand small {
+  margin-top: 4px;
+  font-size: 10px !important;
+  letter-spacing: .045em;
+}
+
+:is(.eyebrow, .section-kicker, .view-intro>span) {
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: .11em;
+}
+
+.hero-copy>p,
+.view-intro>p,
+.admin-hero p {
+  font-size: 17px;
+  line-height: 1.75;
+}
+
+.primary-cta,
+.secondary-cta {
+  font-size: 14px;
+  letter-spacing: .045em;
+}
+
+.quick-search label>span,
+.card-action>span,
+.map-head span,
+.notification-center-header span,
+.notification-group h3 {
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: .065em;
+}
+
+.quick-search select,
+.quick-search input {
+  font-size: 16px !important;
+  font-weight: 700;
+}
+
+.quick-search>.quick-search-submit,
+.view-switch button,
+.card-action>button {
+  font-size: 12px;
+}
+
+.match-tags span,
+.match-tags em,
+.match-utility-actions button {
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: .035em;
+}
+
+.match-info h3 {
+  font-size: 26px;
+  line-height: 1.12;
+}
+
+.match-info>p {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.organizer b {
+  font-size: 12px;
+}
+
+.card-action>b {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.notification-item-copy small,
+.notification-item-copy time {
+  font-size: 10px !important;
+}
+
+.notification-item-copy b {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.notification-item-copy .notification-item-body {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.safety-hero>span,
+.safety-section-title>span,
+.room-section-title>span,
+.trust-panel>span {
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: .07em;
+}
+
+.verification-list b,
+.safety-list b,
+.trust-player-identity b {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.verification-list small,
+.safety-list small,
+.trust-player-identity small {
+  font-size: 11px !important;
+  line-height: 1.55;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"] {
+  font-size: 17px;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"] :is(h1, h2, h3, h4, button, a, label, strong, b) {
+  font-weight: 700 !important;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"] p {
+  font-size: max(14px, .88rem);
+  line-height: 1.85;
+}
+
+:is(.app-shell, .room-page, .safety-page)[lang="my"] small {
+  font-size: 12px !important;
+  line-height: 1.65;
+}
+
+@media (max-width: 800px) {
+  .desktop-nav :is(button, a) {
+    font-size: 12px;
+  }
+
+  .match-info h3 {
+    font-size: 23px;
+  }
+
+  .hero-copy>p,
+  .view-intro>p,
+  .admin-hero p {
+    font-size: 15px;
   }
 }
