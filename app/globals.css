@@ -123,7 +123,7 @@ a { color: inherit; text-decoration: none; }
 .view-switch button.active { background: var(--paper); color: var(--ink); }
 .discovery-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(360px, .85fr); gap: 24px; align-items: start; }
 .match-list { display: grid; gap: 12px; }
-.mobile-match-more { display: none; }
+.mobile-match-more, .desktop-match-more { display: none; }
 .match-card { display: grid; grid-template-columns: 1fr 180px; min-height: 176px; background: #1a1e17; border: 1px solid #2b3026; position: relative; overflow: hidden; transition: transform .2s ease, border-color .2s ease; }
 .match-card::before { content: ""; width: 5px; position: absolute; left: 0; top: 0; bottom: 0; background: var(--lime); }.match-card.orange::before { background: var(--orange); }.match-card.blue::before { background: var(--blue); }
 .match-card:hover { transform: translateX(5px); border-color: #464d3e; }
@@ -136,6 +136,13 @@ a { color: inherit; text-decoration: none; }
 .app-shell[lang="my"] .match-info h3 { font-size: 22px; line-height: 1.35; letter-spacing: 0; }
 .app-shell[lang="my"] .match-info>p,
 .app-shell[lang="my"] .organizer b { line-height: 1.55; }
+
+@media (min-width: 801px) {
+  .match-list.desktop-collapsed .match-card:nth-of-type(n+7) { display: none; }
+  .desktop-match-more { min-height: 56px; border: 1px solid #424a3b; background: #171b15; color: var(--paper); display: flex; align-items: center; justify-content: center; gap: 12px; font: 900 10px var(--font-app); letter-spacing: .06em; cursor: pointer; }
+  .desktop-match-more span { color: var(--lime); font-size: 17px; }
+  .desktop-match-more:hover { border-color: var(--lime); }
+}
 .app-shell[lang="my"] .card-action>b { font-size: 18px; line-height: 1.45; text-align: right; }
 .app-shell[lang="my"] .card-action button { font-size: 10px; line-height: 1.5; }
 .organizer { display: flex; align-items: center; gap: 7px; margin-top: 15px; }.organizer span { width: 22px; height: 22px; border-radius: 50%; background: #343a2f; display: grid; place-items: center; font: 800 8px Arial; }.organizer b { font-size: 10px; }.organizer i { width: 14px; height: 14px; border-radius: 50%; background: var(--blue); color: white; display: grid; place-items: center; font-size: 8px; font-style: normal; }

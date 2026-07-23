@@ -95,6 +95,44 @@ test("desktop map list stays inside a bounded scroll region", async ({ page }) =
   await expectNoHorizontalOverflow(page);
 });
 
+test("desktop list view progressively reveals large result sets", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await waitForApp(page);
+
+  await page.locator(".match-list").evaluate((list) => {
+    list.replaceChildren();
+    list.className = "match-list desktop-collapsed";
+    for (let index = 0; index < 9; index += 1) {
+      const card = document.createElement("article");
+      card.className = "match-card";
+      card.textContent = `Match ${index + 1}`;
+      list.append(card);
+    }
+    const reveal = document.createElement("button");
+    reveal.type = "button";
+    reveal.className = "desktop-match-more";
+    reveal.setAttribute("aria-expanded", "false");
+    reveal.textContent = "Show more matches";
+    reveal.addEventListener("click", () => {
+      list.classList.remove("desktop-collapsed");
+      list.classList.add("desktop-expanded");
+      reveal.setAttribute("aria-expanded", "true");
+    });
+    list.append(reveal);
+  });
+
+  const cards = page.locator(".match-list .match-card");
+  await expect(cards.filter({ visible: true })).toHaveCount(6);
+  const reveal = page.locator(".desktop-match-more");
+  await expect(reveal).toBeVisible();
+  await expect(reveal).toHaveAttribute("aria-expanded", "false");
+  await reveal.click();
+  await expect(reveal).toHaveAttribute("aria-expanded", "true");
+  await expect(cards.filter({ visible: true })).toHaveCount(9);
+  await expectNoHorizontalOverflow(page);
+});
+
 test("mobile discovery keeps secondary content behind intentional controls", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");

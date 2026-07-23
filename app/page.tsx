@@ -1101,6 +1101,7 @@ export default function Home() {
   const [slotFilter, setSlotFilter] = useState<SlotFilter>("any");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [mobileShowAllMatches, setMobileShowAllMatches] = useState(false);
+  const [desktopShowAllMatches, setDesktopShowAllMatches] = useState(false);
   const [savedMatchIds, setSavedMatchIds] = useState<string[]>([]);
   const [joined, setJoined] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -4062,7 +4063,7 @@ export default function Home() {
             </div>
 
             {discoverView === "list" && <div className="discovery-grid">
-              <div className={`match-list ${mobileShowAllMatches ? "mobile-expanded" : "mobile-collapsed"}`}>
+              <div className={`match-list ${mobileShowAllMatches ? "mobile-expanded" : "mobile-collapsed"} ${desktopShowAllMatches ? "desktop-expanded" : "desktop-collapsed"}`}>
                 {matchesLoading && (
                   <div className="empty-state loading-state"><b>{language === "MM" ? "ပွဲများတင်နေသည်..." : "Loading matches..."}</b><span>{language === "MM" ? "နေ့ရက်နှင့်အချိန်မှန်များကို ပြင်ဆင်နေသည်" : "Preparing the latest dates and times."}</span></div>
                 )}
@@ -4122,6 +4123,19 @@ export default function Home() {
                       ? copy("SHOW FEWER MATCHES", "ပွဲအနည်းငယ်သာပြရန်")
                       : copy(`SHOW ${filteredMatches.length - 3} MORE MATCHES`, `နောက်ထပ် ${filteredMatches.length - 3} ပွဲပြရန်`)}
                     <span aria-hidden="true">{mobileShowAllMatches ? "↑" : "↓"}</span>
+                  </button>
+                )}
+                {!matchesLoading && filteredMatches.length > 6 && (
+                  <button
+                    type="button"
+                    className="desktop-match-more"
+                    aria-expanded={desktopShowAllMatches}
+                    onClick={() => setDesktopShowAllMatches((current) => !current)}
+                  >
+                    {desktopShowAllMatches
+                      ? copy("SHOW FEWER MATCHES", "ပွဲအနည်းငယ်သာပြရန်")
+                      : copy(`SHOW ${filteredMatches.length - 6} MORE MATCHES`, `နောက်ထပ် ${filteredMatches.length - 6} ပွဲပြရန်`)}
+                    <span aria-hidden="true">{desktopShowAllMatches ? "↑" : "↓"}</span>
                   </button>
                 )}
               </div>
