@@ -8,6 +8,7 @@ import { useParams } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
 import { useAppLanguage } from "@/lib/use-app-language";
+import { useFormControlNames } from "@/lib/use-form-control-names";
 
 type Participant = {
   id: string;
@@ -233,6 +234,7 @@ function yangonInputToIso(value: string) {
 }
 
 export default function MatchRoomPage() {
+  useFormControlNames();
   const params = useParams<{ id: string }>();
   const matchId = String(params.id ?? "");
   const supabase = useMemo(() => createBrowserClient(
@@ -288,17 +290,19 @@ export default function MatchRoomPage() {
   );
 
   const loadRoom = useCallback(async () => {
-    if (!matchId) return;
+    if (!matchId) return null;
     setLoading(true);
     const { data, error: roomError } = await supabase.rpc("rpc_get_match_room_details", { p_match_id: matchId });
     setLoading(false);
     if (roomError || !data) {
       setRoom(null);
       setError(language === "MM" ? "ဤပွဲခန်းကို မဖွင့်နိုင်သေးပါ။" : "This match room is unavailable.");
-      return;
+      return null;
     }
     setError("");
-    setRoom(data as RoomPayload);
+    const nextRoom = data as RoomPayload;
+    setRoom(nextRoom);
+    return nextRoom;
   }, [language, matchId, supabase]);
 
   const loadManagedTeams = useCallback(async (currentUser: User | null) => {
@@ -342,6 +346,24 @@ export default function MatchRoomPage() {
     setTrustState(data as MatchTrustState);
   }, [matchId, supabase]);
 
+  const loadRoomAndParticipantState = useCallback(async (currentUser: User | null) => {
+    const nextRoom = await loadRoom();
+    const isConfirmedParticipant = nextRoom?.requests.some((request) => request.isMine && request.status === "confirmed") ?? false;
+    const canLoadTrustState = Boolean(
+      currentUser
+        && nextRoom
+        && (nextRoom.isManager || nextRoom.organizerContact !== null || isConfirmedParticipant),
+    );
+
+    if (canLoadTrustState) {
+      await loadTrustState(currentUser);
+      return;
+    }
+
+    setTrustState(null);
+    setTrustLoading(false);
+  }, [loadRoom, loadTrustState]);
+
   const loadPostMatchState = useCallback(async () => {
     if (!matchId) return;
     setPostMatchLoading(true);
@@ -372,7 +394,7 @@ export default function MatchRoomPage() {
       setUser(data.user);
       loadManagedTeams(data.user);
       loadHostTeamMembership(data.user);
-      loadTrustState(data.user);
+      loadRoomAndParticipantState(data.user);
       loadPostMatchState();
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -380,19 +402,14 @@ export default function MatchRoomPage() {
       setUser(session?.user ?? null);
       loadManagedTeams(session?.user ?? null);
       loadHostTeamMembership(session?.user ?? null);
-      loadTrustState(session?.user ?? null);
+      loadRoomAndParticipantState(session?.user ?? null);
       loadPostMatchState();
-      loadRoom();
     });
-    const initialLoad = window.setTimeout(() => {
-      void loadRoom();
-    }, 0);
     return () => {
       active = false;
-      window.clearTimeout(initialLoad);
       listener.subscription.unsubscribe();
     };
-  }, [loadHostTeamMembership, loadManagedTeams, loadPostMatchState, loadRoom, loadTrustState, supabase]);
+  }, [loadHostTeamMembership, loadManagedTeams, loadPostMatchState, loadRoomAndParticipantState, supabase]);
 
   useEffect(() => {
     const initialUpdate = window.setTimeout(() => setNow(Date.now()), 0);
