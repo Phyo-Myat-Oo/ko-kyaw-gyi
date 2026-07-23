@@ -121,6 +121,19 @@ test("mobile Profile keeps secondary details collapsed until requested", async (
 
   const profile = page.locator(".profile-view");
   await expect(profile).toBeVisible();
+  const profileStats = profile.locator(".profile-stats");
+  const profileStatColumns = await profileStats.evaluate((element) =>
+    getComputedStyle(element).gridTemplateColumns.split(" ").length,
+  );
+  expect(profileStatColumns).toBe(2);
+  const profileStatValueSize = await profileStats.locator("b").first().evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).fontSize),
+  );
+  const profileStatLabelSize = await profileStats.locator("span").first().evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).fontSize),
+  );
+  expect(profileStatValueSize).toBeGreaterThanOrEqual(18);
+  expect(profileStatLabelSize).toBeGreaterThanOrEqual(8);
   await expect(profile.locator("#mobile-profile-details")).toBeHidden();
   const detailsToggle = profile.locator(".profile-details-block .mobile-section-toggle");
   await expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
