@@ -61,7 +61,7 @@ test("Myanmar mode updates document language and reflows at 320px", async ({ pag
   await expectWcagAa(page);
 });
 
-test("Myanmar match dates use a full-width mobile row", async ({ page }) => {
+test("Myanmar match dates use a wider mobile column without overflowing", async ({ page }) => {
   await page.setViewportSize({ width: 576, height: 900 });
   await page.goto("/");
   await waitForApp(page);
@@ -94,9 +94,23 @@ test("Myanmar match dates use a full-width mobile row", async ({ page }) => {
     };
   });
 
-  expect(geometry.dateWidth).toBeGreaterThanOrEqual(geometry.mainWidth - 40);
+  expect(geometry.dateWidth).toBeGreaterThanOrEqual(120);
+  expect(geometry.dateWidth).toBeLessThan(geometry.mainWidth / 2);
   expect(geometry.labelRight).toBeLessThanOrEqual(geometry.mainRight + 1);
   await expectNoHorizontalOverflow(page);
+});
+
+test("desktop match-card clicks keep the list view open", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await waitForApp(page);
+
+  const listButton = page.locator(".view-switch button").first();
+  await expect(listButton).toHaveClass(/active/);
+  await page.locator(".match-list .card-main").first().click();
+  await expect(listButton).toHaveClass(/active/);
+  await expect(page.locator(".match-list")).toBeVisible();
+  await expect(page.locator(".explore-map-layout")).toHaveCount(0);
 });
 
 test("find matches list and map controls remain keyboard accessible", async ({ page }) => {
