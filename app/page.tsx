@@ -952,7 +952,6 @@ const starterMatches: Match[] = [
 type DateFilter = "any" | "today" | "tomorrow" | "this_week" | "weekend";
 type CostFilter = "any" | "free" | "under_10000" | "under_20000";
 type SlotFilter = "any" | "players" | "teams" | "either";
-type DiscoverView = "list" | "map";
 
 function yangonDayKey(value: Date) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -1093,7 +1092,7 @@ export default function Home() {
   const [adminEntityReason, setAdminEntityReason] = useState("");
   const [adminEntityActionBusy, setAdminEntityActionBusy] = useState(false);
   const [adminEntityActionError, setAdminEntityActionError] = useState("");
-  const [discoverView, setDiscoverView] = useState<DiscoverView>("list");
+  const [mobileMapOpen, setMobileMapOpen] = useState(false);
   const [matchSearch, setMatchSearch] = useState("");
   const [dateFilter, setDateFilter] = useState<DateFilter>("this_week");
   const [level, setLevel] = useState("All levels");
@@ -3844,8 +3843,6 @@ export default function Home() {
 
   function showMatchOnMap(match: Match) {
     focusMatchOnMap(match);
-    setDiscoverView("map");
-    window.requestAnimationFrame(() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   function isMyTeamMatch(match: Match) {
@@ -3857,8 +3854,16 @@ export default function Home() {
 
   function showMatchMap() {
     setActiveTab("explore");
-    setDiscoverView("map");
-    window.requestAnimationFrame(() => document.getElementById("match-board")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    setMobileMapOpen(true);
+    window.requestAnimationFrame(() => document.getElementById("discover-map-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+
+  function toggleMobileMap() {
+    const willOpen = !mobileMapOpen;
+    setMobileMapOpen(willOpen);
+    if (willOpen) {
+      window.requestAnimationFrame(() => document.getElementById("discover-map-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
   }
 
   return (
@@ -4056,13 +4061,13 @@ export default function Home() {
                 <span className="section-kicker">{t("OPEN GAMES")}</span>
                 <h2>{t("PLAY THIS WEEK")}</h2>
               </div>
-              <div className="view-switch" aria-label={language === "MM" ? "မြင်ကွင်းရွေးချယ်မှုများ" : "View options"}>
-                <button className={discoverView === "list" ? "active" : ""} onClick={() => setDiscoverView("list")}>▤ {t("List")}</button>
-                <button className={discoverView === "map" ? "active" : ""} onClick={() => setDiscoverView("map")}>⌖ {t("Map")}</button>
-              </div>
+              <button type="button" className="mobile-map-toggle" aria-expanded={mobileMapOpen} aria-controls="discover-map-panel" onClick={toggleMobileMap}>
+                <span>{mobileMapOpen ? copy("HIDE MAP", "မြေပုံပိတ်မည်") : copy("VIEW MAP", "မြေပုံကြည့်မည်")}</span>
+                <b aria-hidden="true">{mobileMapOpen ? "−" : "⌖"}</b>
+              </button>
             </div>
 
-            {discoverView === "list" && <div className="discovery-grid">
+            <div className="discovery-grid combined-discovery-grid">
               <div className={`match-list ${mobileShowAllMatches ? "mobile-expanded" : "mobile-collapsed"} ${desktopShowAllMatches ? "desktop-expanded" : "desktop-collapsed"}`}>
                 {matchesLoading && (
                   <div className="empty-state loading-state"><b>{language === "MM" ? "ပွဲများတင်နေသည်..." : "Loading matches..."}</b><span>{language === "MM" ? "နေ့ရက်နှင့်အချိန်မှန်များကို ပြင်ဆင်နေသည်" : "Preparing the latest dates and times."}</span></div>
@@ -4076,8 +4081,8 @@ export default function Home() {
                   const saved = savedMatchIds.includes(match.id);
                   const isOwnTeamMatch = isMyTeamMatch(match);
                   return (
-                    <article className={`match-card ${match.accent}`} key={match.id}>
-                      <button className="card-main" onClick={() => showMatchOnMap(match)}>
+                    <article className={`match-card ${match.accent} ${focusedMapMatch?.id === match.id ? "selected" : ""}`} key={match.id}>
+                      <button className="card-main" aria-pressed={focusedMapMatch?.id === match.id} onClick={() => showMatchOnMap(match)}>
                         <div className="date-block"><b>{t(match.date)}</b><span>{match.time}</span></div>
                         <div className="match-info">
                           <div className="match-tags">
@@ -4140,37 +4145,21 @@ export default function Home() {
                 )}
               </div>
 
-              <aside className="map-panel">
+              <aside id="discover-map-panel" className={`map-panel combined-map-panel ${mobileMapOpen ? "is-open" : ""}`}>
                 <div className="map-head">
                   <div><span>{copy("FILTERED MATCH MAP", "စစ်ထုတ်ထားသော ပွဲမြေပုံ")}</span><b>{copy(`${mapMatches.length} open ${mapMatches.length === 1 ? "match" : "matches"}`, `${mapMatches.length} ပွဲ ဖွင့်ထားသည်`)}</b></div>
                   <span className="powered">OpenStreetMap</span>
+                  <button type="button" className="mobile-map-close" onClick={() => setMobileMapOpen(false)} aria-label={copy("Close match map", "ပွဲမြေပုံပိတ်ရန်")}>×</button>
                 </div>
                 <div className="map-canvas compact-map-canvas">
                   {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match); }} /> : <div className="map-no-results">{copy("No matches match these filters.", "ဤစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိသေးပါ။")}</div>}
                 </div>
                 <div className="selected-venue">
                   {focusedMapMatch ? <div><small>{copy("SELECTED MATCH", "ရွေးထားသောပွဲ")}</small><b>{t(focusedMapMatch.title)}</b><span>{t(focusedMapMatch.venue)} · {t(focusedMapMatch.area)}</span></div> : <div><small>{copy("MATCH MAP", "ပွဲမြေပုံ")}</small><b>{copy("No matching games", "ကိုက်ညီသောပွဲမရှိ")}</b></div>}
+                  {focusedMapMatch && <button type="button" onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်ရန်")} →</button>}
                 </div>
               </aside>
-            </div>}
-
-            {discoverView === "map" && (
-              <div className="full-map-layout explore-map-layout">
-                <div className="venue-list match-map-list">
-                  {mapMatches.length ? mapMatches.map((match, index) => (
-                    <button className={focusedMapMatch?.id === match.id ? "active" : ""} key={match.id} onClick={() => focusMatchOnMap(match)}>
-                      <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(match.title)}</b><small>{t(match.venue)} · {t(match.area)}{isMyTeamMatch(match) ? ` · ${copy("Your match", "သင့်ပွဲ")}` : ""}</small></div><em>→</em>
-                    </button>
-                  )) : <div className="map-list-empty">{copy("No matches match the current filters.", "လက်ရှိစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိပါ။")}</div>}
-                </div>
-                <div className="map-large">
-                  <div className="map-canvas large-map-canvas">
-                    {mapMatches.length ? <InteractiveMatchMap className="interactive-match-map" matches={mapMatches} focusedMatchId={focusedMapMatch?.id ?? null} onSelectMatch={(mapMatch) => { const match = mapMatches.find((item) => item.id === mapMatch.id); if (match) focusMatchOnMap(match); }} /> : <div className="map-no-results">{copy("Adjust your filters to see matches on the map.", "မြေပုံတွင် ပွဲများကြည့်ရန် စစ်ထုတ်မှုများကို ပြင်ပါ။")}</div>}
-                  </div>
-                  {focusedMapMatch && <div className="map-floating-card"><span>{t(focusedMapMatch.area)}</span><b>{t(focusedMapMatch.title)}</b><small>{t(focusedMapMatch.venue)} · {focusedMapMatch.time}</small><button onClick={() => focusMatchOnMap(focusedMapMatch, true)}>{copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်ရန်")} →</button></div>}
-                </div>
-              </div>
-            )}
+            </div>
           </section>
 
           <section className="how-it-works">
