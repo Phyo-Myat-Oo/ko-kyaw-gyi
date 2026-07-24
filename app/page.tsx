@@ -3834,7 +3834,7 @@ export default function Home() {
       district: preferredLocation?.district ?? "Yangon (East)",
       area: preferredLocation?.township ?? "Thingangyun",
     });
-    setMobileCreateStep(1);
+    setMobileCreateStep(window.matchMedia("(max-width: 800px)").matches ? 1 : 3);
     setCreateOpen(true);
   }
 

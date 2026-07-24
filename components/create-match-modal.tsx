@@ -51,6 +51,15 @@ type CreateMatchModalProps = {
 };
 
 export default function CreateMatchModal({ language, copy, t, step, form, teams, memberships, locations, regions, districts, townships, venues, error, busy, onClose, onChange, onBack, onContinue, onSubmit }: CreateMatchModalProps) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    if (step < 3) {
+      event.preventDefault();
+      onContinue();
+      return;
+    }
+    onSubmit(event);
+  }
+
   return (
     <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
       <section className="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-title" onMouseDown={(event) => event.stopPropagation()}>
@@ -63,7 +72,7 @@ export default function CreateMatchModal({ language, copy, t, step, form, teams,
           <li className={step >= 2 ? "active" : ""}><b>2</b><span>{copy("WHEN & WHERE", "အချိန်နှင့်နေရာ")}</span></li>
           <li className={step >= 3 ? "active" : ""}><b>3</b><span>{copy("DETAILS", "အသေးစိတ်")}</span></li>
         </ol>
-        <form onSubmit={onSubmit} noValidate className={`match-form mobile-step-${step}`}>
+        <form onSubmit={handleSubmit} noValidate className={`match-form mobile-step-${step}`}>
           <label className="wide" data-mobile-step="1">{copy("PUBLISHING TEAM", "ပွဲတင်မည့်အသင်း")}<select value={form.home_team_id} onChange={(event) => onChange({ home_team_id: event.target.value })} required>{teams.map((team) => <option value={team.id} key={team.id}>{team.name} · {memberships[team.id] === "co_captain" ? copy("Co-captain", "ပူးတွဲကပ္ပတိန်") : copy("Captain", "ကပ္ပတိန်")}</option>)}</select></label>
           <label className="wide" data-mobile-step="1">{t("MATCH TITLE")}<input value={form.title} onChange={(event) => onChange({ title: event.target.value })} placeholder={copy("e.g. Friday Night Five", "ဥပမာ သောကြာည ၅ ယောက်ပွဲ")} maxLength={90} required /></label>
           <label data-mobile-step="2">{copy("STATE / REGION", "ပြည်နယ် / တိုင်း")}<select value={form.region} onChange={(event) => { const region = event.target.value; const location = locations.find((item) => item.region === region); onChange({ region, district: location?.district ?? "", area: location?.township ?? "", location_id: location?.id ?? "" }); }} required>{regions.map((item) => <option value={item} key={item}>{item}</option>)}</select></label>
@@ -86,7 +95,7 @@ export default function CreateMatchModal({ language, copy, t, step, form, teams,
           <button type="submit" className="desktop-match-submit" data-mobile-step="3" disabled={busy}>{busy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>
           <div className="mobile-form-navigation">
             {step > 1 && <button type="button" onClick={onBack}>{copy("← BACK", "← နောက်သို့")}</button>}
-            {step < 3 ? <button type="button" className="primary" onClick={onContinue}>{copy("CONTINUE", "ဆက်မည်")} →</button> : <button type="submit" className="primary" disabled={busy}>{busy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>}
+            {step < 3 ? <button key="continue" type="button" className="primary" onClick={(event) => { event.preventDefault(); onContinue(); }}>{copy("CONTINUE", "ဆက်မည်")} →</button> : <button key="publish" type="submit" className="primary" disabled={busy}>{busy ? copy("PUBLISHING…", "တင်နေသည်…") : `${copy("PUBLISH MATCH", "ပွဲတင်မည်")} →`}</button>}
           </div>
         </form>
       </section>
