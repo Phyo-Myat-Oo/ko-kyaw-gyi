@@ -3679,13 +3679,31 @@ export default function Home() {
     setAuthBusy(true);
     setAuthError("");
 
+    const email = authEmail.trim().toLowerCase();
+    if (email.length > 254 || authPassword.length > 128) {
+      setAuthBusy(false);
+      setAuthError(copy(
+        "Please check your email and password, then try again.",
+        "အီးမေးလ်နှင့် စကားဝှက်ကို စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။",
+      ));
+      return;
+    }
+
     const result = authMode === "signin"
-      ? await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword })
-      : await supabase.auth.signUp({ email: authEmail, password: authPassword });
+      ? await supabase.auth.signInWithPassword({ email, password: authPassword })
+      : await supabase.auth.signUp({ email, password: authPassword });
 
     setAuthBusy(false);
     if (result.error) {
-      setAuthError(result.error.message);
+      setAuthError(authMode === "signin"
+        ? copy(
+          "We couldn't sign you in. Check your email and password, then try again.",
+          "အကောင့်ဝင်၍ မရပါ။ အီးမေးလ်နှင့် စကားဝှက်ကို စစ်ဆေးပြီး ထပ်ကြိုးစားပါ။",
+        )
+        : copy(
+          "We couldn't create the account. Check your details or try again later.",
+          "အကောင့်ဖန်တီး၍ မရပါ။ အချက်အလက်များကို စစ်ဆေးပါ သို့မဟုတ် နောက်မှ ထပ်ကြိုးစားပါ။",
+        ));
       return;
     }
 
@@ -4760,11 +4778,11 @@ export default function Home() {
             <form onSubmit={submitAuth}>
               <label>
                 {language === "MM" ? "အီးမေးလ်" : "EMAIL"}
-                <input type="email" required autoComplete="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" />
+                <input type="email" required maxLength={254} autoComplete="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" />
               </label>
               <label>
                 {language === "MM" ? "စကားဝှက်" : "PASSWORD"}
-                <input type="password" required minLength={8} autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder="••••••••" />
+                <input type="password" required minLength={8} maxLength={128} autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} placeholder="••••••••" />
               </label>
               {authError && <div className="auth-error" role="alert">{authError}</div>}
               <button type="submit" disabled={authBusy}>{authBusy ? (language === "MM" ? "ခဏစောင့်ပါ..." : "PLEASE WAIT...") : authMode === "signin" ? (language === "MM" ? "အကောင့်ဝင်မည် →" : "SIGN IN →") : (language === "MM" ? "အကောင့်ဖန်တီးမည် →" : "CREATE ACCOUNT →")}</button>
