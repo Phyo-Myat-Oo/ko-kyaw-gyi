@@ -23,28 +23,28 @@ const developmentConnections = isDevelopment
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`,
+  "script-src-attr 'none'",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   [
     "img-src 'self' data: blob:",
-    "https://*.supabase.co",
     "https://basemaps.cartocdn.com",
     "https://*.tile.openstreetmap.org",
     ...supabaseSources.filter((source) => source.startsWith("http")),
   ].join(" "),
   [
     "connect-src 'self'",
-    "https://*.supabase.co",
-    "wss://*.supabase.co",
     ...supabaseSources,
     ...developmentConnections,
   ].join(" "),
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",
+  "frame-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+  ...(!isDevelopment ? ["upgrade-insecure-requests", "block-all-mixed-content"] : []),
 ].join("; ");
 
 const nextConfig: NextConfig = {
@@ -60,6 +60,9 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          { key: "Origin-Agent-Cluster", value: "?1" },
+          { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
         ],
       },
     ];
