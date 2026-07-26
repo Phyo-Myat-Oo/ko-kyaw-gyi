@@ -1,5 +1,7 @@
--- Rebuild the shared MVP test fixture without changing schema, auth users,
--- profiles, teams, rosters, uploaded media, or MIMU location metadata.
+-- Rebuild the shared MVP beta fixture without changing schema, auth users,
+-- profiles, uploaded media, or MIMU location metadata. The three named test
+-- teams are restored to active status so a previous archive/delete test cannot
+-- leave the shared fixture unusable; their IDs, captains, and history remain.
 --
 -- Run deliberately against the linked test database:
 --   npx supabase db query --linked --file supabase/scripts/reset_initial_test_data.sql
@@ -20,6 +22,7 @@ delete from public.team_challenge_events;
 delete from public.team_challenges;
 delete from public.captain_transfer_requests;
 delete from public.join_requests;
+delete from public.match_roster_responses;
 delete from public.matches;
 
 do $$
@@ -38,13 +41,13 @@ declare
   yankin_id uuid;
 begin
   select id, captain_id into phyo_team_id, phyo_captain_id
-  from public.teams where team_code = 'TT-8815' and status = 'active';
+  from public.teams where team_code = 'TT-8815';
 
   select id, captain_id into mmdt_team_id, mmdt_captain_id
-  from public.teams where team_code = 'KKG-D4D8A18D' and status = 'active';
+  from public.teams where team_code = 'KKG-D4D8A18D';
 
   select id into su_taung_team_id
-  from public.teams where team_code = 'KKG-85C4AD3F' and status = 'active';
+  from public.teams where team_code = 'KKG-85C4AD3F';
 
   select id into thingangyun_id from public.locations where region = 'Yangon' and township = 'Thingangyun' limit 1;
   select id into hlaing_id from public.locations where region = 'Yangon' and township = 'Hlaing' limit 1;
@@ -62,6 +65,18 @@ begin
     or tamwe_id is null or south_okkalapa_id is null or mayangone_id is null or yankin_id is null then
     raise exception 'reset_fixture_requires_yangon_mimu_locations';
   end if;
+
+  update public.teams
+  set status = 'active', archived_at = null, last_active_at = now()
+  where id in (phyo_team_id, mmdt_team_id, su_taung_team_id);
+
+  update public.team_members as member
+  set status = 'active', removed_at = null
+  where (member.team_id = phyo_team_id and member.user_id = phyo_captain_id)
+     or (member.team_id = mmdt_team_id and member.user_id = mmdt_captain_id)
+     or (member.team_id = su_taung_team_id and member.user_id = (
+       select team_record.captain_id from public.teams as team_record where team_record.id = su_taung_team_id
+     ));
 
   insert into public.matches (
     id, home_team_id, away_team_id, created_by_team_id, accepted_by_team_id,
@@ -123,6 +138,41 @@ begin
       'Completed fixture with an expired MVP vote for history testing.', sanchaung_id, 'Sanchaung',
       '5v5', 'Competitive', 'Completed History Fixture', 0, 0, 40000, 'per_team', 75, 'indoor', 'teams'
     );
+
+  -- Membership alone no longer means a player is participating. Upcoming
+  -- fixtures begin unanswered, while the two historical fixtures explicitly
+  -- opt their active team members in so attendance, ratings, and MVP testing
+  -- still have a realistic eligible roster.
+  insert into public.match_roster_responses (
+    match_id, user_id, team_id, status, responded_at, decided_by
+  )
+  select
+    match_row.id,
+    member.user_id,
+    member.team_id,
+    case when match_row.id in (
+      '10000000-0000-4000-8000-000000000008'::uuid,
+      '10000000-0000-4000-8000-000000000009'::uuid
+    ) then 'attending' else 'pending' end,
+    case when match_row.id in (
+      '10000000-0000-4000-8000-000000000008'::uuid,
+      '10000000-0000-4000-8000-000000000009'::uuid
+    ) then match_row.starts_at - interval '1 day' else null end,
+    null
+  from public.matches as match_row
+  join public.team_members as member
+    on member.team_id = match_row.home_team_id
+    or member.team_id = match_row.away_team_id
+  where match_row.id between
+      '10000000-0000-4000-8000-000000000001'::uuid
+      and '10000000-0000-4000-8000-000000000009'::uuid
+    and member.status = 'active'
+  on conflict (match_id, user_id) do update
+    set team_id = excluded.team_id,
+        status = excluded.status,
+        responded_at = excluded.responded_at,
+        decided_by = excluded.decided_by,
+        updated_at = now();
 
   -- Prepare attendance rows for the ended fixture without pre-filling results.
   perform public._ensure_match_attendance('10000000-0000-4000-8000-000000000008'::uuid);

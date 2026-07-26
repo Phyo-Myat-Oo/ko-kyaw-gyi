@@ -15,34 +15,43 @@ function tokenFrom(value: string | null) {
     .replace(/[^a-zA-Z0-9_-]/g, "-") || "form";
 }
 
-function nameUnnamedControls() {
-  const ownerCounts = new Map<Element, number>();
-
-  document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(unnamedControlSelector)
-    .forEach((control) => {
-      const owner = control.closest("form") ?? control.closest("[role='dialog']") ?? document.body;
-      const nextIndex = (ownerCounts.get(owner) ?? 0) + 1;
-      ownerCounts.set(owner, nextIndex);
-      const ownerToken = tokenFrom(
-        owner.getAttribute("name")
-          ?? owner.getAttribute("aria-labelledby")
-          ?? owner.getAttribute("class"),
-      );
-      control.name = `${ownerToken}-field-${nextIndex}`;
-    });
-}
-
 /**
  * Keeps dynamically rendered SPA forms identifiable to browsers and password
  * managers. Existing semantic ids/names are always preserved.
  */
 export function useFormControlNames() {
   useEffect(() => {
-    nameUnnamedControls();
-    const observer = new MutationObserver(nameUnnamedControls);
+    let nextControlIndex = 0;
+
+    const nameControl = (control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
+      if (control.id || control.name) return;
+      const owner = control.closest("form") ?? control.closest("[role='dialog']") ?? document.body;
+      const ownerToken = tokenFrom(
+        owner.getAttribute("name")
+          ?? owner.getAttribute("aria-labelledby")
+          ?? owner.getAttribute("class"),
+      );
+      nextControlIndex += 1;
+      control.name = `${ownerToken}-field-${nextControlIndex}`;
+    };
+
+    const nameControlsWithin = (root: ParentNode) => {
+      if (root instanceof HTMLInputElement || root instanceof HTMLSelectElement || root instanceof HTMLTextAreaElement) {
+        nameControl(root);
+      }
+      root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(unnamedControlSelector)
+        .forEach(nameControl);
+    };
+
+    nameControlsWithin(document.body);
+    const observer = new MutationObserver((records) => {
+      records.forEach((record) => {
+        record.addedNodes.forEach((node) => {
+          if (node instanceof Element) nameControlsWithin(node);
+        });
+      });
+    });
     observer.observe(document.body, {
-      attributes: true,
-      attributeFilter: ["id", "name"],
       childList: true,
       subtree: true,
     });

@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "test": "npm run build",
-    "test:contracts": "node --test tests/notifications-logistics.test.mjs tests/image-upload.test.mjs tests/security-hardening.test.mjs tests/create-match-flow.test.mjs",
+    "test:contracts": "node --test tests/notifications-logistics.test.mjs tests/image-upload.test.mjs tests/security-hardening.test.mjs tests/create-match-flow.test.mjs tests/beta-roster-and-profile.test.mjs tests/truthful-discovery.test.mjs",
     "test:security:live": "node scripts/security-probe.mjs",
     "lint": "eslint . --ignore-pattern .next",
     "test:a11y": "playwright test tests/accessibility.spec.ts",

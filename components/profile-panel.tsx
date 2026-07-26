@@ -41,6 +41,7 @@ type ProfilePanelProps = {
   profileLoaded: boolean;
   selectedLocation: ProfileLocation;
   hasPrivateContact: boolean;
+  dateOfBirth: string | null;
   history: MatchHistory[];
   historyLoading: boolean;
   menuOpen: boolean;
@@ -66,6 +67,7 @@ export default function ProfilePanel({
   profileLoaded,
   selectedLocation,
   hasPrivateContact,
+  dateOfBirth,
   history,
   historyLoading,
   menuOpen,
@@ -81,6 +83,13 @@ export default function ProfilePanel({
   onOpenSafety,
   onOpenMatchRoom,
 }: ProfilePanelProps) {
+  const age = dateOfBirth ? (() => {
+    const birthDate = new Date(`${dateOfBirth}T00:00:00Z`);
+    const today = new Date();
+    let value = today.getUTCFullYear() - birthDate.getUTCFullYear();
+    if (today.getUTCMonth() < birthDate.getUTCMonth() || (today.getUTCMonth() === birthDate.getUTCMonth() && today.getUTCDate() < birthDate.getUTCDate())) value -= 1;
+    return value >= 0 ? value : null;
+  })() : null;
   return (
     <section className="standalone-view profile-view">
       <div className="profile-hero">
@@ -122,6 +131,7 @@ export default function ProfilePanel({
           <div>
             <span>{copy("PLAYER DETAILS", "ကစားသမားအချက်အလက်")}</span>
             <h3>{profile?.preferred_position ? t(profile.preferred_position) : copy("Position not set", "ကစားနေရာ မသတ်မှတ်ရသေးပါ")}</h3>
+            <p>{age !== null ? copy(`Age ${age}. Your exact birthday stays private.`, `အသက် ${age} နှစ်။ မွေးနေ့အတိအကျကို ကိုယ်ပိုင်အချက်အလက်အဖြစ် ထားသည်။`) : copy("Birthday not set yet.", "မွေးနေ့ မသတ်မှတ်ရသေးပါ။")}</p>
             <p>{hasPrivateContact ? copy("Private contact saved separately.", "ကိုယ်ပိုင်ဆက်သွယ်ရန်ကို သီးခြားသိမ်းထားသည်။") : copy("Emergency/contact information is stored separately and shown only to you in this MVP slice.", "အရေးပေါ်/ဆက်သွယ်ရန်အချက်အလက်များကို သီးခြားသိမ်းထားပြီး ဤအဆင့်တွင် သင်တစ်ဦးတည်းသာမြင်နိုင်သည်။")}</p>
             <button onClick={onEdit}>{copy("MANAGE PRIVATE INFO", "ကိုယ်ပိုင်အချက်အလက် စီမံမည်")}</button>
           </div>

@@ -39,6 +39,8 @@ Primary home-screen action: **Find a match near you.**
 - `[~]` Myanmar and English language support
 - `[x]` Player name
 - `[x]` Player photo upload
+- `[x]` Upload, reposition, and zoom player photo before saving
+- `[x]` Private birthday with calculated age in the signed-in profile
 - `[x]` State/region, district/city, and township from MIMU v9.4 metadata
 - `[x]` Preferred position
 - `[x]` Skill level
@@ -62,6 +64,7 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Assign captain with recipient confirmation
 - `[x]` Assign co-captain
 - `[x]` Mark team as looking for players
+- `[x]` Captain-only team deletion/archive with completed history preserved
 
 ### 2.1 Direct Team Challenges
 
@@ -117,6 +120,8 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Waiting list when a match is full
 - `[x]` Cancel participation
 - `[x]` Automatically promote someone from the waiting list
+- `[x]` Team-player pre-match RSVP: playing or not playing
+- `[x]` Captain per-match roster removal and restore controls
 
 ### 6. Match Room
 
@@ -133,6 +138,7 @@ Primary home-screen action: **Find a match near you.**
 - `[x]` Shareable match link
 - `[x]` Captain controls for venue, township, date, time, and notes
 - `[x]` Two-step captain match cancellation control
+- `[x]` Captain control to reopen public player capacity in Open Games
 
 ### 7. Notifications
 

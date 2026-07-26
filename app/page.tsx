@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- Supabase user uploads and draggable local crop previews intentionally use native image elements. */
 
-import { FormEvent, KeyboardEvent as ReactKeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent as ReactKeyboardEvent, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createBrowserClient } from "@supabase/ssr";
 import dynamic from "next/dynamic";
@@ -374,11 +374,19 @@ type PrivateProfileContact = {
   contact_number: string | null;
   emergency_contact_name: string | null;
   emergency_contact_phone: string | null;
+  date_of_birth: string | null;
+};
+
+type PublicDiscoveryStats = {
+  gamesThisWeek: number;
+  activePlayers: number;
+  verifiedVenues: number;
 };
 
 type ProfileForm = {
   display_name: string;
   photo_url: string;
+  date_of_birth: string;
   location_id: string;
   region: string;
   district: string;
@@ -530,6 +538,7 @@ type TeamChallengeForm = {
 const defaultProfileForm: ProfileForm = {
   display_name: "",
   photo_url: "",
+  date_of_birth: "",
   location_id: "",
   region: "Yangon",
   district: "Yangon (East)",
@@ -673,7 +682,7 @@ function clampTeamLogoCrop(dimensions: TeamLogoDimensions, crop: TeamLogoCrop): 
   };
 }
 
-async function createCroppedTeamLogo(file: File, crop: TeamLogoCrop) {
+async function createCroppedSquareImage(file: File, crop: TeamLogoCrop, filePrefix: "profile" | "team-logo") {
   const sourceUrl = URL.createObjectURL(file);
   try {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -705,7 +714,7 @@ async function createCroppedTeamLogo(file: File, crop: TeamLogoCrop) {
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((nextBlob) => nextBlob ? resolve(nextBlob) : reject(new Error("Could not export the adjusted team logo.")), "image/png");
     });
-    return new File([blob], `team-logo-${Date.now()}.png`, { type: "image/png" });
+    return new File([blob], `${filePrefix}-${Date.now()}.png`, { type: "image/png" });
   } finally {
     URL.revokeObjectURL(sourceUrl);
   }
@@ -865,114 +874,6 @@ const myanmarCopy: Record<string, string> = {
   "Arrive 15 minutes early. Bring a dark jersey and indoor shoes.": "၁၅ မိနစ်စောလာပါ။ အရောင်ရင့်ဂျာစီနှင့် မိုးလုံလေလုံဖိနပ် ယူလာပါ။",
 };
 
-const fallbackVenues: Venue[] = [
-  {
-    id: "thuwunna",
-    name: "Thuwunna Futsal Arena",
-    nameMm: "သုဝဏ္ဏ ဖူဆယ်ကွင်း",
-    area: "Thingangyun",
-    address: "Waizayantar Road, Thingangyun, Yangon",
-    addressMm: "ဝေဇယန္တာလမ်း၊ သင်္ဃန်းကျွန်း၊ ရန်ကုန်",
-    lat: 16.8218,
-    lng: 96.1866,
-  },
-  {
-    id: "hlaing",
-    name: "Hlaing Indoor Court",
-    nameMm: "လှိုင် မိုးလုံလေလုံကွင်း",
-    area: "Hlaing",
-    address: "Insein Road, Hlaing Township, Yangon",
-    addressMm: "အင်းစိန်လမ်း၊ လှိုင်မြို့နယ်၊ ရန်ကုန်",
-    lat: 16.8486,
-    lng: 96.1325,
-  },
-  {
-    id: "sanchaung",
-    name: "Sanchaung Sports Hub",
-    nameMm: "စမ်းချောင်း အားကစားကွင်း",
-    area: "Sanchaung",
-    address: "Baho Road, Sanchaung Township, Yangon",
-    addressMm: "ဗဟိုလမ်း၊ စမ်းချောင်းမြို့နယ်၊ ရန်ကုန်",
-    lat: 16.8057,
-    lng: 96.1378,
-  },
-];
-
-const starterMatches: Match[] = [
-  {
-    id: "m1",
-    venueId: "thuwunna",
-    venue: "Thuwunna Futsal Arena",
-    area: "Thingangyun",
-    latitude: 16.8218,
-    longitude: 96.1866,
-    startsAt: new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString(),
-    date: "Today",
-    time: "7:00 PM",
-    title: "Friday Night Five",
-    need: "2 spots left",
-    level: "Intermediate",
-    fee: "8,000 MMK",
-    format: "5v5 · 90 min",
-    organizer: "Ko Min Thant",
-    teamNames: ["Ko Min Thant"],
-    openPlayerSlots: 2,
-    openTeamSlots: 0,
-    costAmount: 8000,
-    costUnit: "per_player",
-    visibility: "public",
-    accent: "lime",
-  },
-  {
-    id: "m2",
-    venueId: "hlaing",
-    venue: "Hlaing Indoor Court",
-    area: "Hlaing",
-    latitude: 16.8486,
-    longitude: 96.1325,
-    startsAt: new Date(Date.now() + 27 * 60 * 60 * 1000).toISOString(),
-    date: "Tomorrow",
-    time: "6:30 PM",
-    title: "Hlaing Challengers",
-    need: "Opponent needed",
-    level: "Competitive",
-    fee: "35,000 MMK / team",
-    format: "5v5 · 60 min",
-    organizer: "Falcon FC",
-    teamNames: ["Falcon FC"],
-    openPlayerSlots: 0,
-    openTeamSlots: 1,
-    costAmount: 35000,
-    costUnit: "per_team",
-    visibility: "public",
-    accent: "orange",
-  },
-  {
-    id: "m3",
-    venueId: "sanchaung",
-    venue: "Sanchaung Sports Hub",
-    area: "Sanchaung",
-    latitude: 16.8164,
-    longitude: 96.1378,
-    startsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-    date: "Saturday",
-    time: "8:00 PM",
-    title: "Weekend Kickabout",
-    need: "1 goalkeeper needed",
-    level: "Beginner",
-    fee: "7,000 MMK",
-    format: "5v5 · 90 min",
-    organizer: "May Zin Oo",
-    teamNames: ["May Zin Oo"],
-    openPlayerSlots: 1,
-    openTeamSlots: 0,
-    costAmount: 7000,
-    costUnit: "per_player",
-    visibility: "public",
-    accent: "blue",
-  },
-];
-
 type DateFilter = "any" | "today" | "tomorrow" | "this_week" | "weekend";
 type CostFilter = "any" | "free" | "under_10000" | "under_20000";
 type SlotFilter = "any" | "players" | "teams" | "either";
@@ -987,6 +888,18 @@ function yangonDayKey(value: Date) {
   }).formatToParts(value);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function ageFromBirthDate(value: string) {
+  if (!value) return null;
+  const birthDate = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(birthDate.getTime())) return null;
+  const today = new Date();
+  let age = today.getUTCFullYear() - birthDate.getUTCFullYear();
+  const beforeBirthday = today.getUTCMonth() < birthDate.getUTCMonth()
+    || (today.getUTCMonth() === birthDate.getUTCMonth() && today.getUTCDate() < birthDate.getUTCDate());
+  if (beforeBirthday) age -= 1;
+  return age >= 0 ? age : null;
 }
 
 function formatMatchCardDate(startsAt: string, language: "EN" | "MM") {
@@ -1098,7 +1011,7 @@ export default function Home() {
   const [myMatchHistoryLoading, setMyMatchHistoryLoading] = useState(false);
   const [mobileShowAllUpcoming, setMobileShowAllUpcoming] = useState(false);
   const [mobileShowAllHistory, setMobileShowAllHistory] = useState(false);
-  const [selectedVenueId, setSelectedVenueId] = useState("thuwunna");
+  const [selectedVenueId, setSelectedVenueId] = useState("");
   const [selectedMapMatchId, setSelectedMapMatchId] = useState<string | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const [joinMatch, setJoinMatch] = useState<Match | null>(null);
@@ -1111,6 +1024,7 @@ export default function Home() {
   const [adminOverview, setAdminOverview] = useState<AdminOverview | null>(null);
   const [adminOverviewLoading, setAdminOverviewLoading] = useState(false);
   const [adminOverviewError, setAdminOverviewError] = useState("");
+  const [publicDiscoveryStats, setPublicDiscoveryStats] = useState<PublicDiscoveryStats | null>(null);
   const [adminUsers, setAdminUsers] = useState<AdminUserSummary[]>([]);
   const [adminUsersTotal, setAdminUsersTotal] = useState(0);
   const [adminUsersLoading, setAdminUsersLoading] = useState(false);
@@ -1205,6 +1119,12 @@ export default function Home() {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [privateContact, setPrivateContact] = useState<PrivateProfileContact | null>(null);
   const [profileForm, setProfileForm] = useState<ProfileForm>(defaultProfileForm);
+  const [profilePhotoFile, setProfilePhotoFile] = useState<File | null>(null);
+  const [profilePhotoPreviewUrl, setProfilePhotoPreviewUrl] = useState("");
+  const [profilePhotoDimensions, setProfilePhotoDimensions] = useState<TeamLogoDimensions | null>(null);
+  const [profilePhotoCrop, setProfilePhotoCrop] = useState<TeamLogoCrop>(defaultTeamLogoCrop);
+  const profilePhotoDragRef = useRef<TeamLogoDrag | null>(null);
+  const profilePhotoPreviewUrlRef = useRef("");
   const [profileOpen, setProfileOpen] = useState(false);
   const [mobileProfileMenuOpen, setMobileProfileMenuOpen] = useState(false);
   const [mobileProfileDetailsOpen, setMobileProfileDetailsOpen] = useState(false);
@@ -1215,7 +1135,8 @@ export default function Home() {
   const [profileError, setProfileError] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [locations, setLocations] = useState<LocationOption[]>([]);
-  const [venues, setVenues] = useState<Venue[]>(fallbackVenues);
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [venuesLoaded, setVenuesLoaded] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [teams, setTeams] = useState<Team[]>([]);
   const [teamMemberships, setTeamMemberships] = useState<Record<string, TeamRole>>({});
@@ -1307,6 +1228,7 @@ export default function Home() {
     setProfileForm({
       display_name: nextProfile?.display_name ?? fallbackUser?.email?.split("@")[0] ?? "",
       photo_url: nextProfile?.photo_url ?? "",
+      date_of_birth: nextPrivate?.date_of_birth ?? "",
       location_id: nextProfile?.location_id ?? profileLocation?.id ?? "",
       region: profileLocation?.region ?? "Yangon",
       district: profileLocation?.district ?? "Yangon (East)",
@@ -1339,7 +1261,7 @@ export default function Home() {
         .maybeSingle(),
       supabase
         .from("profile_private_contacts")
-        .select("user_id,contact_number,emergency_contact_name,emergency_contact_phone")
+        .select("user_id,contact_number,emergency_contact_name,emergency_contact_phone,date_of_birth")
         .eq("user_id", currentUser.id)
         .maybeSingle(),
     ]);
@@ -1726,6 +1648,17 @@ export default function Home() {
     setTeamMatchHistory(error || !Array.isArray(data) ? [] : data as MatchHistoryItem[]);
   }
 
+  async function loadPublicDiscoveryStats() {
+    const { data, error } = await supabase.rpc("rpc_get_public_discovery_stats");
+    if (error || !data) return;
+    const value = data as Partial<PublicDiscoveryStats>;
+    startTransition(() => setPublicDiscoveryStats({
+      gamesThisWeek: Math.max(0, Number(value.gamesThisWeek ?? 0)),
+      activePlayers: Math.max(0, Number(value.activePlayers ?? 0)),
+      verifiedVenues: Math.max(0, Number(value.verifiedVenues ?? 0)),
+    }));
+  }
+
   async function loadAdminUsers(
     query = adminUserQuery,
     status = adminUserStatus,
@@ -1837,6 +1770,7 @@ export default function Home() {
       : copy("Account reactivated and added to the audit history.", "အကောင့်ပြန်ဖွင့်ပြီး မှတ်တမ်းတွင် သိမ်းထားပါပြီ။"));
     const { data: refreshedOverview } = await supabase.rpc("rpc_get_admin_overview");
     if (refreshedOverview) setAdminOverview(refreshedOverview as AdminOverview);
+    void loadPublicDiscoveryStats();
     await loadAdminUsers(adminUserQuery, adminUserStatus, 0, false);
     if (selectedAdminUserId === targetId) {
       setSelectedAdminUserId(null);
@@ -1919,12 +1853,13 @@ export default function Home() {
   }
 
   async function loadVerifiedVenues() {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("venues")
       .select("id,location_id,name,name_mm,address,address_mm,latitude,longitude,court_type,location:locations!venues_location_id_fkey(township,township_mm)")
       .order("name", { ascending: true });
-    if (!data?.length) {
-      setVenues(fallbackVenues);
+    setVenuesLoaded(true);
+    if (error || !data) {
+      setVenues([]);
       return;
     }
     setVenues(data.map((row) => {
@@ -2085,6 +2020,7 @@ export default function Home() {
     }
     setAdminVenueEditorOpen(false);
     await Promise.all([loadAdminVenues(adminVenueQuery, adminVenueStatus, 0, false), loadVerifiedVenues()]);
+    void loadPublicDiscoveryStats();
     notify(adminVenueForm.id ? copy("Venue updated and audited.", "ကွင်းအချက်အလက် ပြင်ပြီး မှတ်တမ်းတင်ထားပါပြီ။") : copy("Verified venue created and audited.", "အတည်ပြုကွင်း ဖန်တီးပြီး မှတ်တမ်းတင်ထားပါပြီ။"));
   }
 
@@ -2173,6 +2109,7 @@ export default function Home() {
     setAdminEntityHistory([]);
     const { data: refreshedOverview } = await supabase.rpc("rpc_get_admin_overview");
     if (refreshedOverview) setAdminOverview(refreshedOverview as AdminOverview);
+    void loadPublicDiscoveryStats();
     if (target.type === "team") {
       await loadAdminTeams(adminTeamQuery, adminTeamStatus, 0, false);
       notify(target.action === "archive"
@@ -2271,37 +2208,31 @@ export default function Home() {
       })));
     }
 
-    supabase.auth.getUser().then(({ data }) => {
-      if (!mounted) return;
-      setUser(data.user);
-      loadProfile(data.user, false);
-      loadSavedMatches(data.user);
-      loadTeams(data.user);
-      loadIncomingCaptainTransfers(data.user);
-      loadTeamChallenges(data.user);
-      loadNotifications(data.user);
-      loadMyMatchHistory(data.user);
-      loadAdminOverview(data.user);
-    });
+    const loadViewer = (currentUser: User | null, openIncomplete = false) => {
+      setUser(currentUser);
+      loadProfile(currentUser, openIncomplete);
+      loadSavedMatches(currentUser);
+      loadTeams(currentUser);
+      loadIncomingCaptainTransfers(currentUser);
+      loadTeamChallenges(currentUser);
+      loadNotifications(currentUser);
+      loadMyMatchHistory(currentUser);
+      loadAdminOverview(currentUser);
+    };
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
+      if (event === "INITIAL_SESSION") return;
       const nextUser = session?.user ?? null;
-      setUser(nextUser);
-      loadProfile(nextUser, Boolean(nextUser));
-      loadSavedMatches(nextUser);
-      loadTeams(nextUser);
-      loadIncomingCaptainTransfers(nextUser);
-      loadTeamChallenges(nextUser);
-      loadNotifications(nextUser);
-      loadMyMatchHistory(nextUser);
-      loadAdminOverview(nextUser);
+      loadViewer(nextUser, Boolean(nextUser));
     });
 
     async function loadMatches() {
       const { data, error } = await supabase
         .from("matches")
-        .select("id,home_team_id,away_team_id,location_id,status,visibility,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey(name),away_team:teams!matches_away_team_id_fkey(name),match_location:locations!matches_location_id_fkey(latitude,longitude)")
+        .select("id,home_team_id,away_team_id,location_id,status,visibility,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey!inner(name,status),away_team:teams!matches_away_team_id_fkey(name,status),match_location:locations!matches_location_id_fkey(latitude,longitude)")
+        .eq("visibility", "public")
+        .eq("home_team.status", "active")
         .in("status", ["open", "scheduled"])
         .gte("starts_at", new Date().toISOString())
         .order("starts_at", { ascending: true })
@@ -2309,14 +2240,8 @@ export default function Home() {
 
       if (!mounted) return;
 
-      if (error || !data?.length) {
-        setMatches(starterMatches);
-        const sharedMatchId = new URLSearchParams(window.location.search).get("match");
-        const sharedMatch = starterMatches.find((match) => match.id === sharedMatchId);
-        if (sharedMatch) {
-          setSelectedMatch(sharedMatch);
-          setSelectedVenueId(sharedMatch.venueId);
-        }
+      if (error || !data) {
+        setMatches([]);
         setMatchesLoading(false);
         return;
       }
@@ -2347,9 +2272,19 @@ export default function Home() {
           timeZone: "Asia/Yangon",
         }).format(startsAt);
         const normalizedArea = String(row.area ?? "Thingangyun");
+        const latitude = Number(matchLocation?.latitude);
+        const longitude = Number(matchLocation?.longitude);
         const mappedVenue = venues.find((venue) => venue.name.toLowerCase() === String(row.venue).trim().toLowerCase())
           ?? venues.find((venue) => venue.area === normalizedArea)
-          ?? venues[0];
+          ?? {
+            id: `match-${row.id}`,
+            locationId: typeof row.location_id === "string" ? row.location_id : undefined,
+            name: String(row.venue),
+            area: normalizedArea,
+            address: "",
+            lat: Number.isFinite(latitude) ? latitude : 16.8409,
+            lng: Number.isFinite(longitude) ? longitude : 96.1735,
+          };
         const venueId = mappedVenue.id;
         const teamName = team?.name ?? (language === "MM" ? "ဒေသခံအသင်း" : "Local team");
         const playerSlots = Number(row.open_player_slots ?? 0);
@@ -2375,8 +2310,8 @@ export default function Home() {
           locationId: typeof row.location_id === "string" ? row.location_id : mappedVenue.locationId ?? null,
           venue: String(row.venue),
           area: normalizedArea,
-          latitude: Number(matchLocation?.latitude ?? mappedVenue.lat),
-          longitude: Number(matchLocation?.longitude ?? mappedVenue.lng),
+          latitude: Number.isFinite(latitude) ? latitude : mappedVenue.lat,
+          longitude: Number.isFinite(longitude) ? longitude : mappedVenue.lng,
           startsAt: String(row.starts_at),
           date,
           time,
@@ -2395,28 +2330,53 @@ export default function Home() {
         };
       });
 
-      setMatches(remoteMatches);
-      const sharedMatchId = new URLSearchParams(window.location.search).get("match");
-      const sharedMatch = remoteMatches.find((match) => match.id === sharedMatchId);
-      if (sharedMatch) {
-        setSelectedMatch(sharedMatch);
-        setSelectedVenueId(sharedMatch.venueId);
-      }
-      setMatchesLoading(false);
+      startTransition(() => {
+        setMatches(remoteMatches);
+        const sharedMatchId = new URLSearchParams(window.location.search).get("match");
+        const sharedMatch = remoteMatches.find((match) => match.id === sharedMatchId);
+        if (sharedMatch) {
+          setSelectedMatch(sharedMatch);
+          setSelectedVenueId(sharedMatch.venueId);
+        }
+        setMatchesLoading(false);
+      });
     }
 
-    loadLocations();
-    void loadVerifiedVenues();
-    loadMatches();
+    let bootTimer = 0;
+    const bootFrame = window.requestAnimationFrame(() => {
+      bootTimer = window.setTimeout(() => {
+        void supabase.auth.getUser().then(({ data }) => {
+          if (mounted) loadViewer(data.user, false);
+        });
+        void loadMatches();
+        void loadPublicDiscoveryStats();
+      }, 0);
+    });
+    let secondaryDataStarted = false;
+    const loadSecondaryData = () => {
+      if (secondaryDataStarted) return;
+      secondaryDataStarted = true;
+      void loadLocations();
+      void loadVerifiedVenues();
+    };
+    const secondaryDataTimer = window.setTimeout(loadSecondaryData, 6000);
+    window.addEventListener("pointerdown", loadSecondaryData, { once: true, passive: true });
+    window.addEventListener("keydown", loadSecondaryData, { once: true });
     const handleMatchesChanged = () => {
       setMatchesLoading(true);
       void loadMatches();
+      void loadPublicDiscoveryStats();
       void loadMyMatchHistory(user);
       void loadTeamMatchHistory(selectedTeamId);
     };
     window.addEventListener("ko-kyaw-gyi-matches-changed", handleMatchesChanged);
     return () => {
       mounted = false;
+      window.cancelAnimationFrame(bootFrame);
+      window.clearTimeout(bootTimer);
+      window.clearTimeout(secondaryDataTimer);
+      window.removeEventListener("pointerdown", loadSecondaryData);
+      window.removeEventListener("keydown", loadSecondaryData);
       window.removeEventListener("ko-kyaw-gyi-matches-changed", handleMatchesChanged);
       authListener.subscription.unsubscribe();
     };
@@ -2703,6 +2663,22 @@ export default function Home() {
     [filteredMatches],
   );
   const focusedMapMatch = mapMatches.find((match) => match.id === selectedMapMatchId) ?? mapMatches[0] ?? null;
+  const featuredMatch = useMemo(() => matches.find((match) => match.visibility === "public") ?? null, [matches]);
+  const featuredMatchTime = useMemo(() => {
+    if (!featuredMatch) return null;
+    const parts = new Intl.DateTimeFormat(language === "MM" ? "my-MM" : "en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "Asia/Yangon",
+    }).formatToParts(new Date(featuredMatch.startsAt));
+    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? "";
+    return { hour: part("hour"), minute: part("minute"), period: part("dayPeriod") };
+  }, [featuredMatch, language]);
+  const localGamesThisWeek = matches.filter((match) => match.visibility === "public" && matchesDateFilter(match.startsAt, "this_week")).length;
+  const gamesThisWeekCount = publicDiscoveryStats?.gamesThisWeek ?? localGamesThisWeek;
+  const activePlayerCount = publicDiscoveryStats?.activePlayers
+    ?? (adminOverview ? Math.max(0, adminOverview.users.total - adminOverview.users.suspended) : null);
+  const verifiedVenueCount = publicDiscoveryStats?.verifiedVenues ?? (venuesLoaded ? venues.length : null);
   const regionOptions = useMemo(() => Array.from(new Set(locations.map((location) => location.region))), [locations]);
   const districtOptions = useMemo(
     () => Array.from(new Set(locations.filter((location) => location.region === profileForm.region).map((location) => location.district))),
@@ -2766,6 +2742,9 @@ export default function Home() {
   );
   const teamLogoRenderSize = teamLogoDimensions
     ? getTeamLogoRenderSize(teamLogoDimensions, teamLogoCrop.zoom)
+    : null;
+  const profilePhotoRenderSize = profilePhotoDimensions
+    ? getTeamLogoRenderSize(profilePhotoDimensions, profilePhotoCrop.zoom)
     : null;
   const roomConfirmedParticipants = matchRoomState?.confirmed ?? [];
   const roomRequests = matchRoomState?.requests ?? [];
@@ -2898,7 +2877,7 @@ export default function Home() {
     const rows = (data ?? []) as Array<{ team_id: string; role: TeamRole; team: unknown }>;
     const nextTeams = rows
       .map((row) => ({ team: normalizeTeam(row.team), role: row.role }))
-      .filter((row): row is { team: Team; role: TeamRole } => Boolean(row.team))
+      .filter((row): row is { team: Team; role: TeamRole } => Boolean(row.team && row.team.status === "active"))
       .map((row) => row.team);
     const nextMemberships = Object.fromEntries(
       rows.filter((row) => normalizeTeam(row.team)).map((row) => [row.team_id, row.role]),
@@ -3005,6 +2984,7 @@ export default function Home() {
 
   async function searchTeams(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setTeamError("");
     const query = teamSearchQuery.trim().replace(/[%_]/g, "");
     if (!query) {
       setTeamSearchResults([]);
@@ -3318,6 +3298,10 @@ export default function Home() {
     if (teamLogoPreviewUrl) URL.revokeObjectURL(teamLogoPreviewUrl);
   }, [teamLogoPreviewUrl]);
 
+  useEffect(() => () => {
+    if (profilePhotoPreviewUrl) URL.revokeObjectURL(profilePhotoPreviewUrl);
+  }, [profilePhotoPreviewUrl]);
+
   function notify(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(""), 2600);
@@ -3386,27 +3370,92 @@ export default function Home() {
     return copy("Could not safely read that image. Please choose another file.", "ဤပုံကို လုံခြုံစွာ ဖတ်၍မရပါ။ အခြားဖိုင်တစ်ခု ရွေးပါ။");
   }
 
-  async function uploadProfilePhoto(file: File | null) {
-    if (!file || !user) return;
-    setPhotoUploading(true);
+  async function stageProfilePhoto(file: File | null) {
+    setProfilePhotoFile(file);
+    setProfilePhotoCrop(defaultTeamLogoCrop);
+    setProfilePhotoDimensions(null);
     setProfileError("");
 
-    try {
-      const safePhoto = await sanitizeProfilePhoto(file);
-      const path = `${user.id}/${safePhoto.name}`;
-      const { error: uploadError } = await supabase.storage
-        .from("profile-photos")
-        .upload(path, safePhoto, { cacheControl: "3600", contentType: safePhoto.type, upsert: false });
-      if (uploadError) throw uploadError;
-
-      const { data } = supabase.storage.from("profile-photos").getPublicUrl(path);
-      setProfileForm((current) => ({ ...current, photo_url: data.publicUrl }));
-      notify(copy("Photo uploaded. Save profile to keep it.", "ဓာတ်ပုံတင်ပြီးပါပြီ။ သိမ်းရန် ကိုယ်ရေးအချက်အလက် သိမ်းပါ။"));
-    } catch (error) {
-      setProfileError(error instanceof ImageUploadError ? formatImageUploadError(error, "profile") : error instanceof Error ? error.message : String(error));
-    } finally {
-      setPhotoUploading(false);
+    if (!file) {
+      profilePhotoPreviewUrlRef.current = "";
+      setProfilePhotoPreviewUrl("");
+      return;
     }
+
+    try {
+      await inspectImageFile(file);
+    } catch (error) {
+      profilePhotoPreviewUrlRef.current = "";
+      setProfilePhotoFile(null);
+      setProfilePhotoPreviewUrl("");
+      setProfileError(formatImageUploadError(error, "profile"));
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    const image = new Image();
+    profilePhotoPreviewUrlRef.current = previewUrl;
+    image.onload = () => {
+      if (profilePhotoPreviewUrlRef.current !== previewUrl) return;
+      setProfilePhotoDimensions({ width: image.naturalWidth, height: image.naturalHeight });
+    };
+    image.onerror = () => {
+      if (profilePhotoPreviewUrlRef.current !== previewUrl) return;
+      profilePhotoPreviewUrlRef.current = "";
+      setProfilePhotoFile(null);
+      setProfilePhotoPreviewUrl("");
+      setProfileError(copy("Could not read that image. Please choose another file.", "ဤပုံကို ဖတ်၍မရပါ။ အခြားဖိုင်တစ်ခု ရွေးပါ။"));
+    };
+    image.src = previewUrl;
+    setProfilePhotoPreviewUrl(previewUrl);
+  }
+
+  function updateProfilePhotoCrop(next: Partial<TeamLogoCrop>) {
+    if (!profilePhotoDimensions) return;
+    setProfilePhotoCrop((current) => clampTeamLogoCrop(profilePhotoDimensions, {
+      zoom: next.zoom ?? current.zoom,
+      x: next.x ?? current.x,
+      y: next.y ?? current.y,
+    }));
+  }
+
+  function beginProfilePhotoDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (!profilePhotoPreviewUrl || !profilePhotoDimensions) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    profilePhotoDragRef.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      cropX: profilePhotoCrop.x,
+      cropY: profilePhotoCrop.y,
+    };
+  }
+
+  function moveProfilePhotoDrag(event: React.PointerEvent<HTMLDivElement>) {
+    const drag = profilePhotoDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    updateProfilePhotoCrop({
+      x: drag.cropX + event.clientX - drag.clientX,
+      y: drag.cropY + event.clientY - drag.clientY,
+    });
+  }
+
+  function endProfilePhotoDrag(event: React.PointerEvent<HTMLDivElement>) {
+    if (profilePhotoDragRef.current?.pointerId !== event.pointerId) return;
+    profilePhotoDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+
+  async function uploadProfilePhoto(file: File) {
+    if (!user) throw new Error("Sign in before uploading a profile photo.");
+    const safePhoto = await sanitizeProfilePhoto(file);
+    const path = `${user.id}/${safePhoto.name}`;
+    const { error: uploadError } = await supabase.storage
+      .from("profile-photos")
+      .upload(path, safePhoto, { cacheControl: "3600", contentType: safePhoto.type, upsert: false });
+    if (uploadError) throw uploadError;
+    return supabase.storage.from("profile-photos").getPublicUrl(path).data.publicUrl;
   }
 
   function formatTeamError(message: string) {
@@ -3422,6 +3471,7 @@ export default function Home() {
       transfer_captain_before_removing: ["Transfer captaincy before removing the captain.", "အသင်းခေါင်းဆောင်ကို မဖယ်ရှားမီ တာဝန်လွှဲပေးပါ။"],
       already_member: ["You are already on this team.", "သင်သည် ဤအသင်း၏ အဖွဲ့ဝင် ဖြစ်ပြီးသားပါ။"],
       request_not_pending: ["This request is no longer pending.", "ဤတောင်းဆိုချက်သည် စောင့်ဆိုင်းနေခြင်း မဟုတ်တော့ပါ။"],
+      account_suspended: ["This action is unavailable while your account is suspended.", "သင့်အကောင့် ဆိုင်းငံ့ထားစဉ် ဤလုပ်ဆောင်ချက်ကို အသုံးမပြုနိုင်ပါ။"],
     };
     const match = Object.entries(teamErrors).find(([code]) => message.includes(code));
     return match ? copy(match[1][0], match[1][1]) : message;
@@ -3500,7 +3550,7 @@ export default function Home() {
       }
 
       if (!teamId) throw new Error("Team not found.");
-      const logoToUpload = teamLogoFile ? await createCroppedTeamLogo(teamLogoFile, teamLogoCrop) : null;
+      const logoToUpload = teamLogoFile ? await createCroppedSquareImage(teamLogoFile, teamLogoCrop, "team-logo") : null;
       if (logoToUpload) logoPath = await uploadTeamLogo(teamId, logoToUpload);
 
       if (teamModalMode === "edit" || logoPath) {
@@ -3668,6 +3718,31 @@ export default function Home() {
     notify(copy("You left the team", "အသင်းမှ ထွက်ပြီးပါပြီ"));
   }
 
+  async function deleteSelectedTeam() {
+    if (!user || !selectedTeam || !isSelectedTeamCaptain) return;
+    const confirmed = window.confirm(copy(
+      `Delete ${selectedTeam.name}? The team will disappear from active use, but completed match history will be preserved.`,
+      `${selectedTeam.name} ကို ဖျက်မည်လား။ အသင်းကို ဆက်အသုံးမပြုနိုင်တော့သော်လည်း ပြီးဆုံးသောပွဲမှတ်တမ်းများကို ဆက်သိမ်းထားမည်။`,
+    ));
+    if (!confirmed) return;
+
+    setTeamBusy(true);
+    setTeamError("");
+    const { error } = await supabase.rpc("rpc_delete_my_team", { p_team_id: selectedTeam.id });
+    setTeamBusy(false);
+    if (error) {
+      const message = error.message.includes("active_match_exists")
+        ? copy("Cancel or finish this team’s active matches before deleting it.", "အသင်းကို မဖျက်မီ လက်ရှိပွဲများကို အဆုံးသတ်ပါ သို့မဟုတ် ပယ်ဖျက်ပါ။")
+        : error.message.includes("active_challenge_exists")
+          ? copy("Resolve or withdraw active team challenges before deleting this team.", "အသင်းကို မဖျက်မီ လက်ရှိစိန်ခေါ်မှုများကို ဖြေရှင်းပါ သို့မဟုတ် ပြန်ရုပ်သိမ်းပါ။")
+          : formatTeamError(error.message);
+      setTeamError(message);
+      return;
+    }
+    await loadTeams(user);
+    notify(copy("Team deleted. Match history was preserved.", "အသင်းကို ဖျက်ပြီး ပွဲမှတ်တမ်းများကို ဆက်သိမ်းထားသည်။"));
+  }
+
   function openAuth(mode: "signin" | "signup" = "signin") {
     setAuthMode(mode);
     setAuthError("");
@@ -3728,14 +3803,37 @@ export default function Home() {
       setProfileError(copy("Name must be at least 2 characters.", "အမည်သည် အနည်းဆုံး စာလုံး ၂ လုံးရှိရပါမည်။"));
       return;
     }
+    if (!profileForm.date_of_birth) {
+      setProfileError(copy("Enter your birthday.", "မွေးနေ့ကို ထည့်ပါ။"));
+      return;
+    }
+    const birthDate = new Date(`${profileForm.date_of_birth}T00:00:00Z`);
+    if (Number.isNaN(birthDate.getTime()) || birthDate > new Date() || birthDate < new Date("1900-01-01T00:00:00Z")) {
+      setProfileError(copy("Choose a valid birthday.", "မှန်ကန်သော မွေးနေ့ကို ရွေးပါ။"));
+      return;
+    }
 
     setProfileBusy(true);
+    setPhotoUploading(Boolean(profilePhotoFile));
     setProfileError("");
+
+    let photoUrl = profileForm.photo_url.trim() || null;
+    try {
+      if (profilePhotoFile) {
+        const croppedPhoto = await createCroppedSquareImage(profilePhotoFile, profilePhotoCrop, "profile");
+        photoUrl = await uploadProfilePhoto(croppedPhoto);
+      }
+    } catch (error) {
+      setProfileBusy(false);
+      setPhotoUploading(false);
+      setProfileError(error instanceof ImageUploadError ? formatImageUploadError(error, "profile") : error instanceof Error ? error.message : String(error));
+      return;
+    }
 
     const publicPayload = {
       id: user.id,
       display_name: trimmedName,
-      photo_url: profileForm.photo_url.trim() || null,
+      photo_url: photoUrl,
       location_id: profileForm.location_id || null,
       area: profileForm.area || null,
       preferred_position: profileForm.preferred_position,
@@ -3750,6 +3848,7 @@ export default function Home() {
       contact_number: profileForm.contact_number.trim() || null,
       emergency_contact_name: profileForm.emergency_contact_name.trim() || null,
       emergency_contact_phone: profileForm.emergency_contact_phone.trim() || null,
+      date_of_birth: profileForm.date_of_birth,
     };
 
     const { error: profileSaveError } = await supabase
@@ -3761,6 +3860,7 @@ export default function Home() {
       .upsert(privatePayload, { onConflict: "user_id" });
 
     setProfileBusy(false);
+    setPhotoUploading(false);
 
     if (profileSaveError || privateSaveError) {
       setProfileError(profileSaveError?.message ?? privateSaveError?.message ?? copy("Could not save profile.", "ကိုယ်ရေးအချက်အလက် မသိမ်းနိုင်ပါ။"));
@@ -3768,6 +3868,7 @@ export default function Home() {
     }
 
     await loadProfile(user, false);
+    await stageProfilePhoto(null);
     setProfileOpen(false);
     notify(copy("Profile saved", "ကိုယ်ရေးအချက်အလက် သိမ်းပြီးပါပြီ"));
   }
@@ -4268,27 +4369,27 @@ export default function Home() {
                 <button className="secondary-cta" onClick={openCreate}>+ {t("CREATE MATCH")}</button>
               </div>
               <div className="trust-row">
-                <div><b>24</b><span>{t("games this week")}</span></div>
-                <div><b>380+</b><span>{t("active players")}</span></div>
-                <div><b>18</b><span>{t("verified venues")}</span></div>
+                <div><b>{gamesThisWeekCount}</b><span>{t("games this week")}</span></div>
+                <div><b>{activePlayerCount ?? "—"}</b><span>{t("active players")}</span></div>
+                <div><b>{verifiedVenueCount ?? "—"}</b><span>{t("verified venues")}</span></div>
               </div>
             </div>
 
-            <div className="hero-visual" aria-label={language === "MM" ? "တိုက်ရိုက်ပွဲ အကြိုကြည့်ရှုမှု" : "Live match preview"}>
+            <div className={`hero-visual ${featuredMatch ? "" : "hero-visual-empty"}`} aria-label={featuredMatch ? copy("Upcoming match preview", "လာမည့်ပွဲ အကြိုကြည့်ရှုမှု") : copy("No open matches", "ဖွင့်ထားသောပွဲ မရှိသေးပါ")}>
               <div className="court-lines"><span className="court-circle" /></div>
-              <div className="live-label"><span /> {t("LIVE IN THINGANGYUN")}</div>
+              <div className="live-label"><span /> {featuredMatch ? copy(`NEXT IN ${featuredMatch.area.toUpperCase()}`, `${t(featuredMatch.area)} · လာမည့်ပွဲ`) : copy("COMMUNITY BOARD", "အသိုင်းအဝိုင်းပွဲစာရင်း")}</div>
               <div className="scoreboard">
-                <small>{t("Friday Night Five").toUpperCase()}</small>
-                <div><b>7</b><i>:</i><b>00</b><em>{language === "MM" ? "ည" : "PM"}</em></div>
-                <span>{t("2 spots left").toUpperCase()}</span>
+                <small>{featuredMatch ? t(featuredMatch.title).toUpperCase() : copy("OPEN MATCHES", "ဖွင့်ထားသောပွဲများ")}</small>
+                {featuredMatch && featuredMatchTime ? <div><b>{featuredMatchTime.hour}</b><i>:</i><b>{featuredMatchTime.minute}</b><em>{featuredMatchTime.period}</em></div> : <div><b>0</b></div>}
+                <span>{featuredMatch ? copy(`${featuredMatch.openPlayerSlots + featuredMatch.openTeamSlots} OPEN ${featuredMatch.openPlayerSlots + featuredMatch.openTeamSlots === 1 ? "SPOT" : "SPOTS"}`, `နေရာလွတ် ${featuredMatch.openPlayerSlots + featuredMatch.openTeamSlots}`) : copy("READY FOR THE FIRST MATCH", "ပထမဆုံးပွဲကို ဖန်တီးနိုင်ပါပြီ")}</span>
               </div>
-              <div className="player-token p1">7</div>
-              <div className="player-token p2">10</div>
-              <div className="player-token p3">1</div>
-              <button className="venue-ticket" onClick={showMatchMap}>
-                <span>{t("TONIGHT")}</span>
-                <b>{t("THUWUNNA")}</b>
-                <small>{t("View on map")} →</small>
+              {featuredMatch && <div className="player-token p1">7</div>}
+              {featuredMatch && <div className="player-token p2">10</div>}
+              {featuredMatch && <div className="player-token p3">1</div>}
+              <button className="venue-ticket" onClick={featuredMatch ? () => { setSelectedMapMatchId(featuredMatch.id); showMatchMap(); } : openCreate}>
+                <span>{featuredMatch ? formatMatchCardDate(featuredMatch.startsAt, language) : copy("NO GAMES YET", "ပွဲမရှိသေးပါ")}</span>
+                <b>{featuredMatch ? t(featuredMatch.venue) : copy("CREATE A MATCH", "ပွဲဖန်တီးမည်")}</b>
+                <small>{featuredMatch ? t("View on map") : copy("Open the match form", "ပွဲပုံစံကို ဖွင့်မည်")} →</small>
               </button>
             </div>
           </section>
@@ -4436,7 +4537,7 @@ export default function Home() {
                   <div className="empty-state loading-state"><b>{language === "MM" ? "ပွဲများတင်နေသည်..." : "Loading matches..."}</b><span>{language === "MM" ? "နေ့ရက်နှင့်အချိန်မှန်များကို ပြင်ဆင်နေသည်" : "Preparing the latest dates and times."}</span></div>
                 )}
                 {!matchesLoading && filteredMatches.length === 0 && (
-                  <div className="empty-state"><b>{t("No exact matches yet.")}</b><span>{t("Try another area or level.")}</span></div>
+                  <div className="empty-state"><b>{matches.length === 0 ? copy("No open matches yet.", "ဖွင့်ထားသောပွဲ မရှိသေးပါ။") : t("No exact matches yet.")}</b><span>{matches.length === 0 ? copy("Create the first community match or check again later.", "အသိုင်းအဝိုင်း၏ ပထမဆုံးပွဲကို ဖန်တီးပါ သို့မဟုတ် နောက်မှ ပြန်ကြည့်ပါ။") : t("Try another area or level.")}</span></div>
                 )}
                 {!matchesLoading && filteredMatches.map((match) => {
                   const venue = venues.find((item) => item.id === match.venueId) ?? venues[0];
@@ -4622,6 +4723,7 @@ export default function Home() {
         requestCaptainTransfer,
         removeTeamMember,
         leaveSelectedTeam,
+        deleteSelectedTeam,
         teamRequests,
         mobileTeamRequestsOpen,
         setMobileTeamRequestsOpen,
@@ -4744,6 +4846,7 @@ export default function Home() {
         profileLoaded={profileLoaded}
         selectedLocation={selectedProfileLocation ?? null}
         hasPrivateContact={Boolean(privateContact?.contact_number)}
+        dateOfBirth={privateContact?.date_of_birth ?? null}
         history={myMatchHistory}
         historyLoading={myMatchHistoryLoading}
         menuOpen={mobileProfileMenuOpen}
@@ -4804,15 +4907,30 @@ export default function Home() {
             <p>{copy("This helps captains match you with the right games. Private contact details stay owner-only for now.", "သင့်အတွက် ကိုက်ညီသည့်ပွဲများ ချိတ်ဆက်နိုင်ရန် အသုံးပြုမည်။ ကိုယ်ပိုင်ဆက်သွယ်ရန်အချက်အလက်များကို ယခုအဆင့်တွင် သင်တစ်ဦးတည်းသာ မြင်နိုင်သည်။")}</p>
             <form className="profile-form" onSubmit={submitProfile}>
               <label className="wide">{copy("PLAYER NAME", "ကစားသမားအမည်")}<input required minLength={2} value={profileForm.display_name} onChange={(event) => setProfileForm((current) => ({ ...current, display_name: event.target.value }))} placeholder={copy("Ko Kyaw Gyi", "ကိုကျော်ကြီး")} /></label>
-              <div className="photo-upload wide">
-                <div className="profile-avatar">
-                  {profileForm.photo_url ? <img src={profileForm.photo_url} alt={profileForm.display_name || "Profile"} /> : (profileForm.display_name.slice(0, 1).toUpperCase() || "KG")}
+              <label className="wide">{copy("BIRTHDAY", "မွေးနေ့")}<input type="date" required min="1900-01-01" max={new Date().toISOString().slice(0, 10)} value={profileForm.date_of_birth} onChange={(event) => setProfileForm((current) => ({ ...current, date_of_birth: event.target.value }))} /><small>{ageFromBirthDate(profileForm.date_of_birth) !== null ? copy(`Age ${ageFromBirthDate(profileForm.date_of_birth)}`, `အသက် ${ageFromBirthDate(profileForm.date_of_birth)} နှစ်`) : copy("Your exact birthday stays private.", "မွေးနေ့အတိအကျကို ကိုယ်ပိုင်အချက်အလက်အဖြစ် ထားမည်။")}</small></label>
+              <div className="team-logo-editor profile-photo-editor wide">
+                <div className="team-logo-editor-header">
+                  <div><b>{copy("PROFILE PHOTO", "ကိုယ်ရေးဓာတ်ပုံ")}</b><small>{copy("Upload a photo, then drag and zoom it before saving.", "ဓာတ်ပုံတင်ပြီး သိမ်းမီ နေရာရွှေ့ကာ ချဲ့နိုင်သည်။")}</small></div>
+                  <label className="upload-button">
+                    {photoUploading ? copy("PROCESSING...", "ပြင်ဆင်နေသည်...") : profilePhotoFile ? copy("CHANGE PHOTO", "ဓာတ်ပုံပြောင်းမည်") : copy("UPLOAD PHOTO", "ဓာတ်ပုံတင်မည်")}
+                    <input type="file" accept="image/png,image/jpeg,image/webp" disabled={profileBusy} onChange={(event) => void stageProfilePhoto(event.target.files?.[0] ?? null)} />
+                  </label>
                 </div>
-                <label className="upload-button">
-                  {photoUploading ? copy("UPLOADING...", "တင်နေသည်...") : copy("UPLOAD PHOTO", "ဓာတ်ပုံတင်မည်")}
-                  <input type="file" accept="image/png,image/jpeg,image/webp" disabled={photoUploading} onChange={(event) => uploadProfilePhoto(event.target.files?.[0] ?? null)} />
-                </label>
-                <small>{copy("PNG, JPG or WebP. Max 5MB.", "PNG၊ JPG သို့မဟုတ် WebP။ အများဆုံး ၅MB။")}</small>
+                {profilePhotoPreviewUrl ? (profilePhotoRenderSize ? <div className="team-logo-crop-layout">
+                  <div className="team-logo-crop-frame profile-photo-crop-frame" onPointerDown={beginProfilePhotoDrag} onPointerMove={moveProfilePhotoDrag} onPointerUp={endProfilePhotoDrag} onPointerCancel={endProfilePhotoDrag} aria-label={copy("Drag photo to reposition it", "ဓာတ်ပုံနေရာရွှေ့ရန် ဆွဲပါ")}>
+                    <img className="team-logo-crop-image" src={profilePhotoPreviewUrl} alt={copy("Profile photo crop preview", "ကိုယ်ရေးဓာတ်ပုံ အစမ်းမြင်ကွင်း")} style={{ width: `${profilePhotoRenderSize.width}px`, height: `${profilePhotoRenderSize.height}px`, left: `${50 + (profilePhotoCrop.x / TEAM_LOGO_CROP_FRAME_SIZE) * 100}%`, top: `${50 + (profilePhotoCrop.y / TEAM_LOGO_CROP_FRAME_SIZE) * 100}%` }} />
+                    <span>{copy("DRAG TO REPOSITION", "နေရာရွှေ့ရန် ဆွဲပါ")}</span>
+                  </div>
+                  <div className="team-logo-crop-controls">
+                    <div><span>{copy("ADJUST PHOTO", "ဓာတ်ပုံကို ချိန်ညှိပါ")}</span><b>{copy("Choose how your avatar will look", "ကိုယ်ပုံမြင်ကွင်းကို ရွေးပါ")}</b></div>
+                    <label className="team-logo-zoom-control"><span>{copy("ZOOM", "ချဲ့ရန်")}</span><input type="range" min="1" max="3" step="0.01" value={profilePhotoCrop.zoom} onChange={(event) => updateProfilePhotoCrop({ zoom: Number(event.target.value) })} aria-valuetext={`${Math.round(profilePhotoCrop.zoom * 100)}%`} /><b>{Math.round(profilePhotoCrop.zoom * 100)}%</b></label>
+                    <button type="button" onClick={() => setProfilePhotoCrop(defaultTeamLogoCrop)}>{copy("RESET POSITION", "နေရာပြန်သတ်မှတ်မည်")}</button>
+                    <small>{copy("The adjusted square photo uploads only when you save the profile.", "ချိန်ညှိထားသောပုံကို ကိုယ်ရေးအချက်အလက်သိမ်းမှသာ တင်မည်။")}</small>
+                  </div>
+                </div> : <div className="team-logo-crop-loading">{copy("Loading image…", "ပုံဖွင့်နေသည်…")}</div>) : <div className="team-logo-current profile-photo-current">
+                  {profileForm.photo_url ? <img src={profileForm.photo_url} alt={profileForm.display_name || "Profile"} /> : <span>{profileForm.display_name.slice(0, 1).toUpperCase() || "KG"}</span>}
+                  <small>{copy("PNG, JPG or WebP. Maximum 5MB. Upload a photo to reposition or replace it.", "PNG၊ JPG သို့မဟုတ် WebP။ အများဆုံး ၅MB။ နေရာချိန်ရန် သို့မဟုတ် အစားထိုးရန် ပုံတင်ပါ။")}</small>
+                </div>}
               </div>
               <label>{copy("STATE / REGION", "တိုင်း/ပြည်နယ်")}<select value={profileForm.region} onChange={(event) => updateProfileLocation({ region: event.target.value })}>{regionOptions.map((region) => <option value={region} key={region}>{region}</option>)}</select></label>
               <label>{copy("DISTRICT / CITY", "ခရိုင်/မြို့")}<select value={profileForm.district} onChange={(event) => updateProfileLocation({ district: event.target.value })}>{districtOptions.map((district) => <option value={district} key={district}>{district}</option>)}</select></label>

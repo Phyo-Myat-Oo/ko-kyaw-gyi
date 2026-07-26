@@ -112,6 +112,30 @@ type MatchTrustState = {
   players: TrustPlayer[];
 };
 
+type RosterResponseStatus = "pending" | "attending" | "not_attending" | "excluded";
+type RosterPlanPlayer = {
+  userId: string;
+  name: string;
+  photoUrl: string | null;
+  position: string | null;
+  status: RosterResponseStatus;
+  isMe: boolean;
+};
+type RosterPlanTeam = {
+  teamId: string;
+  teamName: string;
+  isManager: boolean;
+  myStatus: RosterResponseStatus;
+  players: RosterPlanPlayer[];
+};
+type RosterPlan = {
+  matchId: string;
+  startsAt: string;
+  openPlayerSlots: number;
+  canOpenPlayerSlots: boolean;
+  teams: RosterPlanTeam[];
+};
+
 type ResultProposal = {
   teamId: string;
   teamName: string;
@@ -263,6 +287,10 @@ export default function MatchRoomPage() {
   const [trustState, setTrustState] = useState<MatchTrustState | null>(null);
   const [trustLoading, setTrustLoading] = useState(false);
   const [trustFeedback, setTrustFeedback] = useState("");
+  const [rosterPlan, setRosterPlan] = useState<RosterPlan | null>(null);
+  const [rosterPlanLoading, setRosterPlanLoading] = useState(false);
+  const [rosterPlanFeedback, setRosterPlanFeedback] = useState("");
+  const [playerSlotsDraft, setPlayerSlotsDraft] = useState(0);
   const [reportForm, setReportForm] = useState<ReportForm | null>(null);
   const [postMatch, setPostMatch] = useState<PostMatchState | null>(null);
   const [postMatchLoading, setPostMatchLoading] = useState(false);
@@ -272,6 +300,7 @@ export default function MatchRoomPage() {
   const [mobileRoomSections, setMobileRoomSections] = useState({
     logistics: false,
     roster: false,
+    lineup: false,
     postMatch: false,
     trust: false,
     announcements: false,
@@ -332,6 +361,23 @@ export default function MatchRoomPage() {
     }
     const { data } = await supabase.rpc("rpc_is_my_match_host_team_member", { p_match_id: matchId });
     setIsHostTeamMember(data === true);
+  }, [matchId, supabase]);
+
+  const loadRosterPlan = useCallback(async (currentUser: User | null) => {
+    if (!currentUser || !matchId) {
+      setRosterPlan(null);
+      return;
+    }
+    setRosterPlanLoading(true);
+    const { data, error: rosterError } = await supabase.rpc("rpc_get_match_roster_plan", { p_match_id: matchId });
+    setRosterPlanLoading(false);
+    if (rosterError || !data) {
+      setRosterPlan(null);
+      return;
+    }
+    const next = data as RosterPlan;
+    setRosterPlan(next);
+    setPlayerSlotsDraft(next.openPlayerSlots);
   }, [matchId, supabase]);
 
   const loadTrustState = useCallback(async (currentUser: User | null) => {
@@ -397,6 +443,7 @@ export default function MatchRoomPage() {
       setUser(data.user);
       loadManagedTeams(data.user);
       loadHostTeamMembership(data.user);
+      loadRosterPlan(data.user);
       loadRoomAndParticipantState(data.user);
       loadPostMatchState();
     });
@@ -405,6 +452,7 @@ export default function MatchRoomPage() {
       setUser(session?.user ?? null);
       loadManagedTeams(session?.user ?? null);
       loadHostTeamMembership(session?.user ?? null);
+      loadRosterPlan(session?.user ?? null);
       loadRoomAndParticipantState(session?.user ?? null);
       loadPostMatchState();
     });
@@ -412,7 +460,7 @@ export default function MatchRoomPage() {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, [loadHostTeamMembership, loadManagedTeams, loadPostMatchState, loadRoomAndParticipantState, supabase]);
+  }, [loadHostTeamMembership, loadManagedTeams, loadPostMatchState, loadRoomAndParticipantState, loadRosterPlan, supabase]);
 
   useEffect(() => {
     const initialUpdate = window.setTimeout(() => setNow(Date.now()), 0);
@@ -535,6 +583,73 @@ export default function MatchRoomPage() {
     setLogisticsFeedback("");
     setCancelConfirmOpen(false);
     setLogisticsOpen(true);
+  }
+
+  async function setMyPreMatchAvailability(status: "attending" | "not_attending") {
+    setActionBusy(`availability-${status}`);
+    setRosterPlanFeedback("");
+    const { error: availabilityError } = await supabase.rpc("rpc_set_my_match_availability", {
+      p_match_id: matchId,
+      p_status: status,
+    });
+    setActionBusy("");
+    if (availabilityError) {
+      setRosterPlanFeedback(availabilityError.message.includes("excluded_from_match")
+        ? copy("Your captain removed you from this match roster.", "အသင်းခေါင်းဆောင်က သင့်ကို ဤပွဲလူစာရင်းမှ ဖယ်ထားသည်။")
+        : availabilityError.message.includes("account_suspended")
+          ? copy("This action is unavailable while your account is suspended.", "သင့်အကောင့် ဆိုင်းငံ့ထားစဉ် ဤလုပ်ဆောင်ချက်ကို အသုံးမပြုနိုင်ပါ။")
+          : copy("Your match availability could not be saved.", "ဤပွဲအတွက် သင့်ပါဝင်နိုင်မှုကို မသိမ်းနိုင်ပါ။"));
+      return;
+    }
+    setRosterPlanFeedback(status === "attending"
+      ? copy("You are marked as playing.", "ဤပွဲတွင် ကစားမည်ဟု မှတ်သားပြီးပါပြီ။")
+      : copy("You are marked as unavailable for this match.", "ဤပွဲတွင် မကစားနိုင်ဟု မှတ်သားပြီးပါပြီ။"));
+    await loadRosterPlan(user);
+  }
+
+  async function manageRosterPlayer(player: RosterPlanPlayer, excluded: boolean) {
+    setActionBusy(`roster-${player.userId}`);
+    setRosterPlanFeedback("");
+    const { error: rosterError } = await supabase.rpc("rpc_manage_match_roster_player", {
+      p_match_id: matchId,
+      p_user_id: player.userId,
+      p_excluded: excluded,
+    });
+    setActionBusy("");
+    if (rosterError) {
+      setRosterPlanFeedback(rosterError.message.includes("account_suspended")
+        ? copy("This action is unavailable while your account is suspended.", "သင့်အကောင့် ဆိုင်းငံ့ထားစဉ် ဤလုပ်ဆောင်ချက်ကို အသုံးမပြုနိုင်ပါ။")
+        : copy("The player’s match status could not be changed.", "ကစားသမား၏ ပွဲအခြေအနေကို မပြောင်းနိုင်ပါ။"));
+      return;
+    }
+    setRosterPlanFeedback(excluded
+      ? copy(`${player.name} was removed from this match only.`, `${player.name} ကို ဤပွဲမှသာ ဖယ်ရှားပြီးပါပြီ။`)
+      : copy(`${player.name} can respond to this match again.`, `${player.name} သည် ဤပွဲကို ပြန်လည်တုံ့ပြန်နိုင်ပါပြီ။`));
+    await loadRosterPlan(user);
+  }
+
+  async function updateOpenPlayerSlots(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setActionBusy("player-slots");
+    setRosterPlanFeedback("");
+    const { error: slotsError } = await supabase.rpc("rpc_update_match_player_slots", {
+      p_match_id: matchId,
+      p_open_player_slots: playerSlotsDraft,
+    });
+    setActionBusy("");
+    if (slotsError) {
+      setRosterPlanFeedback(slotsError.message.includes("slots_below_confirmed_players")
+        ? copy("Open spots cannot be lower than already confirmed guest players.", "ဖွင့်ထားသောနေရာသည် အတည်ပြုပြီး ဧည့်ကစားသမားအရေအတွက်ထက် မနည်းရပါ။")
+        : slotsError.message.includes("account_suspended")
+          ? copy("This action is unavailable while your account is suspended.", "သင့်အကောင့် ဆိုင်းငံ့ထားစဉ် ဤလုပ်ဆောင်ချက်ကို အသုံးမပြုနိုင်ပါ။")
+          : copy("Open player spots could not be updated.", "ဖွင့်ထားသော ကစားသမားနေရာကို မပြောင်းနိုင်ပါ။"));
+      return;
+    }
+    setRosterPlanFeedback(playerSlotsDraft > 0
+      ? copy("This match is now looking for more players in Open Games.", "ဤပွဲကို Open Games တွင် ကစားသမားထပ်ရှာနေပြီ။")
+      : copy("Public player recruiting is closed for this match.", "ဤပွဲအတွက် အများမြင်ကစားသမားရှာဖွေမှု ပိတ်ပြီးပါပြီ။"));
+    window.dispatchEvent(new Event("ko-kyaw-gyi-matches-changed"));
+    await Promise.all([loadRosterPlan(user), loadRoom()]);
   }
 
   async function updateLogistics(event: FormEvent<HTMLFormElement>) {
@@ -815,6 +930,37 @@ export default function MatchRoomPage() {
               {!postMatch?.ended && match.openTeamSlots > 0 && <div className="room-page-open"><span>+{match.openTeamSlots}</span><b>{copy("Team spots", "အသင်းနေရာ")}</b><small>{copy("OPEN", "ဖွင့်ထားသည်")}</small></div>}
             </div>
           </section>
+
+          {rosterPlan && !postMatch?.ended && <section className={`room-page-section pre-match-lineup room-mobile-collapsible ${mobileRoomSections.lineup ? "is-open" : ""}`}>
+            <div className="room-section-title">
+              <div><span>{copy("PRE-MATCH LINEUP", "ပွဲမတိုင်မီ လူစာရင်း")}</span><h2>{copy("Who is playing?", "ဘယ်သူတွေ ကစားမလဲ?")}</h2></div>
+              <button type="button" className="room-mobile-toggle" aria-expanded={mobileRoomSections.lineup} onClick={() => toggleMobileRoomSection("lineup")}>{mobileRoomSections.lineup ? "−" : "+"}<span className="sr-only">{copy("Toggle pre-match lineup", "ပွဲမတိုင်မီ လူစာရင်း ဖွင့်ပိတ်ရန်")}</span></button>
+            </div>
+            <p className="room-muted">{copy("Team membership does not automatically mean you are playing. Confirm your plan so the captain can prepare.", "အသင်းဝင်ဖြစ်ရုံဖြင့် အလိုအလျောက် ကစားမည်ဟု မယူဆပါ။ အသင်းခေါင်းဆောင် ပြင်ဆင်နိုင်ရန် သင့်အစီအစဉ်ကို အတည်ပြုပါ။")}</p>
+            {rosterPlanLoading ? <p className="room-muted">{copy("Loading the lineup…", "လူစာရင်း ဖွင့်နေသည်…")}</p> : rosterPlan.teams.map((team) => {
+              const me = team.players.find((player) => player.isMe);
+              const attendingCount = team.players.filter((player) => player.status === "attending").length;
+              const waitingCount = team.players.filter((player) => player.status === "pending").length;
+              return <div className="lineup-team" key={team.teamId}>
+                <header><div><b>{team.teamName}</b><small>{attendingCount} {copy("playing", "ကစားမည်")} · {waitingCount} {copy("not answered", "မဖြေရသေး")}</small></div></header>
+                {me && <div className={`my-lineup-response ${me.status}`}>
+                  <div><span>{copy("YOUR PLAN", "သင့်အစီအစဉ်")}</span><b>{me.status === "attending" ? copy("Playing", "ကစားမည်") : me.status === "not_attending" ? copy("Not playing", "မကစားနိုင်") : me.status === "excluded" ? copy("Removed by captain", "ခေါင်းဆောင်မှ ဖယ်ထားသည်") : copy("Choose your availability", "ပါဝင်နိုင်မှုကို ရွေးပါ")}</b></div>
+                  <div><button className={me.status === "attending" ? "active" : ""} disabled={me.status === "excluded" || actionBusy.startsWith("availability-")} onClick={() => setMyPreMatchAvailability("attending")}>{copy("I'M PLAYING", "ကျွန်ုပ် ကစားမည်")}</button><button className={me.status === "not_attending" ? "active danger" : "danger"} disabled={me.status === "excluded" || actionBusy.startsWith("availability-")} onClick={() => setMyPreMatchAvailability("not_attending")}>{copy("I CAN'T PLAY", "ကျွန်ုပ် မကစားနိုင်")}</button></div>
+                </div>}
+                <div className="lineup-player-list">{team.players.map((player) => <article key={player.userId} className={player.status}>
+                  <div className="lineup-player-identity"><span>{player.photoUrl ? <img src={player.photoUrl} alt="" /> : player.name.slice(0, 1).toUpperCase()}</span><div><b>{player.name}{player.isMe ? copy(" · YOU", " · သင်") : ""}</b><small>{player.position ?? copy("Position not set", "ကစားနေရာ မသတ်မှတ်ရသေး")}</small></div></div>
+                  <strong>{player.status === "attending" ? copy("PLAYING", "ကစားမည်") : player.status === "not_attending" ? copy("NOT PLAYING", "မကစားနိုင်") : player.status === "excluded" ? copy("REMOVED", "ဖယ်ထားသည်") : copy("NO REPLY", "မဖြေရသေး")}</strong>
+                  {team.isManager && !player.isMe && <button className={player.status === "excluded" ? "" : "danger"} disabled={actionBusy === `roster-${player.userId}`} onClick={() => manageRosterPlayer(player, player.status !== "excluded")}>{player.status === "excluded" ? copy("ALLOW TO RESPOND", "ပြန်ဖြေခွင့်ပြုမည်") : copy("REMOVE FROM THIS MATCH", "ဤပွဲမှ ဖယ်ရှားမည်")}</button>}
+                </article>)}</div>
+              </div>;
+            })}
+            {rosterPlan.canOpenPlayerSlots && <form className="open-player-slots-form" onSubmit={updateOpenPlayerSlots}>
+              <div><span>{copy("OPEN PLAYER SPOTS", "ဖွင့်ထားသော ကစားသမားနေရာ")}</span><b>{copy("Need more players?", "ကစားသမား ထပ်လိုသလား?")}</b><small>{copy("Set a number above zero to list this public match as Players needed in Open Games.", "သုညထက်ပိုသော အရေအတွက်ထားလျှင် Open Games တွင် ကစားသမားလိုအပ်ကြောင်း ပြမည်။")}</small></div>
+              <input type="number" min="0" max="20" value={playerSlotsDraft} onChange={(event) => setPlayerSlotsDraft(Number(event.target.value))} aria-label={copy("Open player spots", "ဖွင့်ထားသော ကစားသမားနေရာ")} />
+              <button disabled={actionBusy === "player-slots"}>{actionBusy === "player-slots" ? copy("SAVING…", "သိမ်းနေသည်…") : copy("UPDATE OPEN GAMES", "OPEN GAMES ကို ပြင်မည်")}</button>
+            </form>}
+            {rosterPlanFeedback && <p className="room-success" role="status">{rosterPlanFeedback}</p>}
+          </section>}
 
           <PostMatchPanel
             loading={postMatchLoading}
