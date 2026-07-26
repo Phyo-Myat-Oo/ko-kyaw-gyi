@@ -70,6 +70,7 @@ const sensitiveTables = [
   "match_result_reports",
   "match_result_events",
   "match_mvp_votes",
+  "match_roster_responses",
   "admin_entity_actions",
 ];
 
@@ -107,6 +108,11 @@ const protectedReadRpcs = [
   { name: "rpc_get_admin_overview", body: {} },
   { name: "rpc_admin_search_users", body: { p_query: "", p_status: "all", p_limit: 1, p_offset: 0 } },
   { name: "rpc_admin_search_teams", body: { p_query: "", p_status: "all", p_limit: 1, p_offset: 0 } },
+  { name: "rpc_get_match_roster_plan", body: { p_match_id: "00000000-0000-0000-0000-000000000000" } },
+  { name: "rpc_set_my_match_availability", body: { p_match_id: "00000000-0000-0000-0000-000000000000", p_status: "attending" } },
+  { name: "rpc_manage_match_roster_player", body: { p_match_id: "00000000-0000-0000-0000-000000000000", p_user_id: "00000000-0000-0000-0000-000000000000", p_excluded: true } },
+  { name: "rpc_update_match_player_slots", body: { p_match_id: "00000000-0000-0000-0000-000000000000", p_open_player_slots: 1 } },
+  { name: "rpc_delete_my_team", body: { p_team_id: "00000000-0000-0000-0000-000000000000" } },
 ];
 
 async function probeProtectedRpcs() {
