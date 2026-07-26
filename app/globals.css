@@ -9,7 +9,7 @@
   --blue: #5c8cff;
   --muted: #a9ae9f;
   --line: rgba(243, 245, 236, 0.14);
-  --font-app: var(--font-dm-sans), "DM Sans", "Padauk", sans-serif;
+  --font-app: "DM Sans Variable", "Padauk", sans-serif;
   --radius-control: 10px;
   --radius-card: 16px;
   --radius-panel: 22px;
