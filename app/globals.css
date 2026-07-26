@@ -2585,3 +2585,243 @@ body {
     letter-spacing: 0;
   }
 }
+
+/* Refined surfaces and actions: softer without losing the Ko Kyaw Gyi identity. */
+:root {
+  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-panel: 26px;
+  --surface-card: linear-gradient(145deg, rgba(31, 38, 28, .98), rgba(21, 25, 20, .98));
+  --surface-card-hover: linear-gradient(145deg, rgba(36, 44, 32, .98), rgba(23, 28, 21, .98));
+  --border-soft: rgba(225, 239, 211, .13);
+  --border-strong: rgba(225, 239, 211, .22);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, .035), 0 12px 34px rgba(0, 0, 0, .18);
+  --shadow-lifted: inset 0 1px 0 rgba(255, 255, 255, .05), 0 22px 55px rgba(0, 0, 0, .3);
+  --shadow-action: inset 0 1px 0 rgba(255, 255, 255, .38), 0 8px 22px rgba(130, 175, 10, .16);
+}
+
+:is(
+  .match-card,
+  .my-match-card,
+  .team-search-card,
+  .team-member-card,
+  .team-challenge-card,
+  .profile-panels>div,
+  .profile-history-list>article,
+  .team-history-list>article,
+  .room-page-section,
+  .room-side-card,
+  .safety-card,
+  .admin-metric-card,
+  .admin-panel,
+  .admin-user-card,
+  .admin-entity-card,
+  .next-match,
+  .activity-panel,
+  .squad-grid>div,
+  .join-options>button,
+  .join-team-options>button,
+  .participation-state,
+  .team-empty-state
+) {
+  border-color: var(--border-soft);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+:is(
+  .match-card,
+  .my-match-card,
+  .team-search-card,
+  .team-member-card,
+  .team-challenge-card,
+  .profile-panels>div,
+  .profile-history-list>article,
+  .team-history-list>article,
+  .room-page-section,
+  .room-side-card,
+  .safety-card,
+  .admin-metric-card,
+  .admin-panel,
+  .admin-user-card,
+  .admin-entity-card,
+  .next-match,
+  .activity-panel,
+  .squad-grid>div,
+  .join-options>button,
+  .join-team-options>button,
+  .participation-state,
+  .team-empty-state,
+  .map-floating-card
+) {
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+:is(
+  .match-card,
+  .my-match-card,
+  .team-search-card,
+  .join-options>button,
+  .join-team-options>button
+) {
+  transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease;
+}
+
+:is(
+  .match-card,
+  .my-match-card,
+  .team-search-card,
+  .join-options>button,
+  .join-team-options>button
+):hover {
+  border-color: var(--border-strong);
+  background: var(--surface-card-hover);
+  box-shadow: var(--shadow-lifted);
+  transform: translateY(-2px);
+}
+
+:is(
+  .auth-modal,
+  .create-modal,
+  .join-modal,
+  .profile-modal,
+  .team-modal,
+  .challenge-modal,
+  .admin-action-modal,
+  .notification-center
+) {
+  border-color: var(--border-strong);
+  background: linear-gradient(155deg, rgba(28, 34, 25, .99), rgba(18, 22, 17, .99));
+  box-shadow: var(--shadow-lifted);
+}
+
+:is(.app-shell, .room-page, .safety-page) button:not(.brand):not(.avatar) {
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045);
+}
+
+:is(
+  .primary-cta:not(.outline),
+  .card-action>button:not(.requested),
+  .match-map-popup button,
+  .map-floating-card>a,
+  .map-floating-card>button,
+  .team-finder-form>button,
+  .challenge-card-actions button.primary,
+  .room-actions button:not(.room-secondary),
+  .open-player-slots-form button
+) {
+  border: 1px solid rgba(215, 255, 100, .55);
+  background: linear-gradient(180deg, #dcff70 0%, var(--lime) 52%, #b7ed1f 100%);
+  color: var(--ink);
+  box-shadow: var(--shadow-action);
+}
+
+:is(
+  .primary-cta:not(.outline),
+  .card-action>button:not(.requested),
+  .match-map-popup button,
+  .map-floating-card>a,
+  .map-floating-card>button,
+  .team-finder-form>button,
+  .challenge-card-actions button.primary,
+  .room-actions button:not(.room-secondary),
+  .open-player-slots-form button
+):not(:disabled):hover {
+  border-color: rgba(239, 255, 191, .82);
+  background: linear-gradient(180deg, #e5ff8e 0%, #d2ff54 55%, #c2f52c 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 12px 28px rgba(140, 190, 8, .22);
+  transform: translateY(-2px);
+}
+
+:is(
+  .secondary-cta,
+  .primary-cta.outline,
+  .match-utility-actions button,
+  .profile-panels button,
+  .challenge-card-actions button:not(.primary):not(.danger),
+  .room-actions .room-secondary,
+  .safety-list button,
+  .moderation-actions button
+) {
+  border-color: var(--border-strong);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .012));
+  color: var(--paper);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+
+:is(
+  .secondary-cta,
+  .primary-cta.outline,
+  .match-utility-actions button,
+  .profile-panels button,
+  .challenge-card-actions button:not(.primary):not(.danger),
+  .room-actions .room-secondary,
+  .safety-list button,
+  .moderation-actions button
+):not(:disabled):hover {
+  border-color: rgba(201, 255, 50, .48);
+  background: rgba(201, 255, 50, .075);
+  color: var(--lime);
+}
+
+.card-action>button,
+.match-utility-actions button,
+.primary-cta,
+.secondary-cta {
+  min-height: 48px;
+}
+
+.match-utility-actions {
+  gap: 9px;
+}
+
+:is(.app-shell, .room-page, .safety-page) :is(input, select, textarea) {
+  border-color: var(--border-soft) !important;
+  background-color: rgba(10, 13, 9, .7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);
+}
+
+:is(.app-shell, .room-page, .safety-page) :is(input, select, textarea):hover:not(:disabled) {
+  border-color: var(--border-strong) !important;
+}
+
+.quick-search :is(input, select),
+.quick-search :is(input, select):hover:not(:disabled) {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.quick-search input::placeholder {
+  color: #62675d;
+}
+
+@media (max-width: 800px) {
+  :root {
+    --radius-control: 11px;
+    --radius-card: 18px;
+    --radius-panel: 22px;
+  }
+
+  :is(
+    .match-card,
+    .my-match-card,
+    .team-search-card,
+    .join-options>button,
+    .join-team-options>button
+  ):hover {
+    transform: none;
+    box-shadow: var(--shadow-card);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.app-shell, .room-page, .safety-page) button,
+  :is(.match-card, .my-match-card, .team-search-card, .join-options>button, .join-team-options>button) {
+    transition: none !important;
+    transform: none !important;
+  }
+}
