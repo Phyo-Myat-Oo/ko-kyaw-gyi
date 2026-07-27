@@ -30,10 +30,11 @@ export default function LegacyMatchRoomModal({ context }: { context: LegacyMatch
     <>
       {selectedMatch && (
         <div className="modal-backdrop" role="presentation" onMouseDown={() => setSelectedMatch(null)}>
-          <section className="match-room" role="dialog" aria-modal="true" aria-labelledby="room-title" onMouseDown={(event: any) => event.stopPropagation()}>
+          <section className={`match-room ${selectedMatch.isDemo ? "demo-match-room" : ""}`} role="dialog" aria-modal="true" aria-labelledby="room-title" onMouseDown={(event: any) => event.stopPropagation()}>
             <button className="modal-close" onClick={() => setSelectedMatch(null)} aria-label={language === "MM" ? "ပွဲခန်းပိတ်ရန်" : "Close match room"}>×</button>
             <span className="room-status">{t("MATCH ROOM")} · {t(selectedMatch.date)}</span>
             <h2 id="room-title">{t(selectedMatch.title)}</h2>
+            {selectedMatch.isDemo && <div className="demo-room-notice" role="status">{copy("DEMO MATCH · Joining is disabled", "သရုပ်ပြပွဲ · ပါဝင်ခွင့်တောင်း၍ မရပါ")}</div>}
             <p>{selectedMatch.time} · {t(venues.find((venue: any) => venue.id === selectedMatch.venueId)?.name ?? "")}</p>
             <div className="room-grid"><div><span>{t("FORMAT")}</span><b>{t(selectedMatch.format)}</b></div><div><span>{t("LEVEL")}</span><b>{t(selectedMatch.level)}</b></div><div><span>{t("FEE")}</span><b>{t(selectedMatch.fee)}</b></div></div>
             <section className="match-participant-section">

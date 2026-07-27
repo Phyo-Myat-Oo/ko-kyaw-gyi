@@ -35,6 +35,7 @@ type Venue = {
 
 type Match = {
   id: string;
+  isDemo: boolean;
   homeTeamId?: string | null;
   awayTeamId?: string | null;
   visibility: "public" | "teams";
@@ -2230,7 +2231,7 @@ export default function Home() {
     async function loadMatches() {
       const { data, error } = await supabase
         .from("matches")
-        .select("id,home_team_id,away_team_id,location_id,status,visibility,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey!inner(name,status),away_team:teams!matches_away_team_id_fkey(name,status),match_location:locations!matches_location_id_fkey(latitude,longitude)")
+        .select("id,is_demo,home_team_id,away_team_id,location_id,status,visibility,title,venue,starts_at,area,format,level,open_player_slots,open_team_slots,cost_amount,cost_unit,duration_minutes,court_type,home_team:teams!matches_home_team_id_fkey!inner(name,status),away_team:teams!matches_away_team_id_fkey(name,status),match_location:locations!matches_location_id_fkey(latitude,longitude)")
         .eq("visibility", "public")
         .eq("home_team.status", "active")
         .in("status", ["open", "scheduled"])
@@ -2303,6 +2304,7 @@ export default function Home() {
 
         return {
           id: String(row.id),
+          isDemo: row.is_demo === true,
           homeTeamId: typeof row.home_team_id === "string" ? row.home_team_id : null,
           awayTeamId: typeof row.away_team_id === "string" ? row.away_team_id : null,
           visibility: row.visibility === "teams" ? "teams" : "public",
@@ -3964,6 +3966,10 @@ export default function Home() {
   }
 
   function requestSpot(match: Match) {
+    if (match.isDemo) {
+      notify(copy("This is a presentation demo. Joining is disabled.", "ဤပွဲသည် သရုပ်ပြပွဲဖြစ်၍ ပါဝင်ခွင့်တောင်း၍ မရပါ။"));
+      return;
+    }
     if (isMyTeamMatch(match)) {
       focusMatchOnMap(match, true);
       return;
@@ -3979,6 +3985,10 @@ export default function Home() {
 
   async function submitJoinRequest(requestType: "player" | "team", teamId: string | null = null) {
     if (!joinMatch) return;
+    if (joinMatch.isDemo) {
+      setJoinError(copy("This is a presentation demo. Joining is disabled.", "ဤပွဲသည် သရုပ်ပြပွဲဖြစ်၍ ပါဝင်ခွင့်တောင်း၍ မရပါ။"));
+      return;
+    }
     if (isMyTeamMatch(joinMatch)) {
       const ownMatch = joinMatch;
       setJoinMatch(null);
@@ -4153,6 +4163,7 @@ export default function Home() {
     ].filter(Boolean).join(" · ");
     const newMatch: Match = {
       id: String(matchId),
+      isDemo: false,
       homeTeamId: matchForm.home_team_id,
       venueId,
       locationId: matchForm.location_id,
@@ -4550,6 +4561,7 @@ export default function Home() {
                         <div className="date-block"><b>{formatMatchCardDate(match.startsAt, language)}</b><span>{formatMatchCardTime(match.startsAt, language)}</span></div>
                         <div className="match-info">
                           <div className="match-tags">
+                            {match.isDemo && <em className="demo-match-tag">{copy("DEMO · JOINING DISABLED", "သရုပ်ပြ · ပါဝင်၍မရပါ")}</em>}
                             <span>{t(matchLevelForFilter(match.level))}</span>
                             {isOwnTeamMatch && <em className="own-match">{copy("YOUR MATCH", "သင့်ပွဲ")}</em>}
                             {match.openPlayerSlots > 0 && <em>{copy(`${match.openPlayerSlots} ${match.openPlayerSlots === 1 ? "player" : "players"} needed`, `${match.openPlayerSlots} ဦး လိုအပ်`)}</em>}
@@ -4564,7 +4576,11 @@ export default function Home() {
                       <div className="card-action">
                         <span>{isOwnTeamMatch ? copy("YOUR TEAM IS HOSTING", "သင့်အသင်း စီစဉ်သည်") : t("PER PLAYER")}</span>
                         <b>{t(match.fee)}</b>
-                        {isOwnTeamMatch ? (
+                        {match.isDemo ? (
+                          <button className="demo-match-action" disabled>
+                            {copy("DEMO ONLY", "သရုပ်ပြသာ")}
+                          </button>
+                        ) : isOwnTeamMatch ? (
                           <button className="own-match-action" onClick={() => focusMatchOnMap(match, true)}>
                             {copy("OPEN MATCH ROOM", "ပွဲခန်းဖွင့်ရန်")} →
                           </button>
@@ -4615,7 +4631,7 @@ export default function Home() {
               <div className="full-map-layout explore-map-layout">
                 <div className="venue-list match-map-list">
                   {mapMatches.length ? mapMatches.map((match, index) => (
-                    <button className={focusedMapMatch?.id === match.id ? "active" : ""} key={match.id} onClick={() => focusMatchOnMap(match)}>
+                    <button className={`${focusedMapMatch?.id === match.id ? "active" : ""} ${match.isDemo ? "demo-match-map-item" : ""}`} key={match.id} onClick={() => focusMatchOnMap(match)}>
                       <span>{String(index + 1).padStart(2, "0")}</span><div><b>{t(match.title)}</b><small>{t(match.venue)} · {t(match.area)}{isMyTeamMatch(match) ? ` · ${copy("Your match", "သင့်ပွဲ")}` : ""}</small></div><em>→</em>
                     </button>
                   )) : <div className="map-list-empty">{copy("No matches match the current filters.", "လက်ရှိစစ်ထုတ်မှုနှင့် ကိုက်ညီသော ပွဲမရှိပါ။")}</div>}

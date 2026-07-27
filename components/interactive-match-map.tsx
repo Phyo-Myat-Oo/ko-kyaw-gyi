@@ -11,6 +11,7 @@ import L from "leaflet";
 
 export type InteractiveMatchMapItem = {
   id: string;
+  isDemo?: boolean;
   title: string;
   venue: string;
   area: string;
@@ -117,6 +118,7 @@ export default function InteractiveMatchMap({ matches, focusedMatchId, onSelectM
               <Tooltip className="match-map-number" direction="center" permanent>{index + 1}</Tooltip>
               <Popup>
                 <div className="match-map-popup">
+                  {match.isDemo && <em>DEMO · JOINING DISABLED</em>}
                   <b>{match.title}</b>
                   <span>{match.venue} · {match.area}</span>
                   <small>{match.time}</small>

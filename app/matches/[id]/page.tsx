@@ -39,6 +39,7 @@ type Announcement = {
 
 type MatchDetails = {
   id: string;
+  isDemo: boolean;
   status: "open" | "scheduled" | "completed" | "disputed" | "cancelled";
   title: string;
   venue: string;
@@ -508,6 +509,10 @@ export default function MatchRoomPage() {
   }
 
   async function requestJoin(type: "player" | "team", teamId: string | null = null) {
+    if (room?.match.isDemo) {
+      setError(copy("This is a presentation demo. Joining is disabled.", "ဤပွဲသည် သရုပ်ပြပွဲဖြစ်၍ ပါဝင်ခွင့်တောင်း၍ မရပါ။"));
+      return;
+    }
     if (isHostTeamMember) {
       setError(copy("Your team is hosting this match. You can manage it from this match room.", "သင့်အသင်းက ဤပွဲကို စီစဉ်ထားသည်။ ဤပွဲခန်းမှ စီမံနိုင်ပါသည်။"));
       return;
